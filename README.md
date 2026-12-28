@@ -8,7 +8,7 @@ GameDock 是一个面向 Windows 的通用桌面与脚本任务框架：提供�
 
 本项目在 Windows 输入消息格式等方面参考了 **[ok-script](https://github.com/ok-oldking/ok-script)**（亦见 [ok-script.com](https://ok-script.com/)），在此向 ok-script 及其作者致谢。ok-script 采用 Apache-2.0，并附加 Commons Clause License Condition v1.0 与 additional terms；其许可证原文与附加条款见 [LICENSES/ok-script-LICENSE.txt](LICENSES/ok-script-LICENSE.txt)。
 
-ok-script 仍受其原许可证约束；本项目的 AGPL-3.0 不替代其许可证。当前工程审计仅确认 `game_tasks/controllers/win32.py` 中 `key_lparam` 的注释涉及 ok-script / Windows 键盘消息格式，具体复制或改编认定与完整审计见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+ok-script 仍受其原许可证约束；本项目的 AGPL-3.0 不替代其许可证。工程审计仅确认 `game_tasks/controllers/win32.py` 中 `key_lparam` 的注释涉及 ok-script / Windows 键盘消息格式，具体复制或改编认定与完整审计见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 运行时依赖的版本与许可证同样记录在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
@@ -16,11 +16,11 @@ ok-script 仍受其原许可证约束；本项目的 AGPL-3.0 不替代其许可
 
 - **桌面启动器（GameDock）**：本机程序库首页、手动打卡、清单导入与受控进程清理；内置 Python 运行时与 WebView2 界面，首次启动会展开到本机目录。
 - **本机网页控制台**：与桌面版共用 `127.0.0.1:18765`，可检查目标、预检、单独运行、查看运行记录与截图；关闭标签页后服务仍保留，需在页面右上角退出。
-- **声明式清单**：`profiles.json` 可描述本机程序启动器、外部脚本任务、成功判定规则、独立更新入口与清理范围，并可用 `profile_cli.py` 离线校验、安装、导出与排查；桌面版与网页控制台均提供「导入 profiles」入口。
+- **声明式清单**：`profiles.json` 可描述本机程序启动器、外部脚本任务、成功判定规则、独立更新入口与清理范围，并可用 `profile_cli.py` 离线校验、安装、导出单个 profile 与排查；桌面版与网页控制台均提供「导入 profiles」入口。
 - **命令行与目标配置**：`main.py` 提供 `list`、`windows`、`devices`、`check`、`run` 等命令；Windows 窗口与 ADB 目标通过 `targets.local.json` 配置，输入方式可选 `front` 或 `postmessage`。
-- **空壳化任务表**：`game_tasks/tasks/` 默认不注册任何内置任务；可通过 `profiles.json` 接入自选程序与脚本，或在源码中按通用 `Task` 接口自行注册任务。
+- **任务扩展**：`game_tasks/tasks/` 默认不注册任何内置任务；可通过 `profiles.json` 接入自选程序与脚本，或在源码中按通用 `Task` 接口自行注册任务。
 
-## 当前边界
+## 使用边界
 
 - **平台**：仅支持 Windows。桌面版与网页控制台面向 Windows 桌面程序；命令行中的安卓能力依赖可用的 `adb` 与已授权设备。
 - **真实输入与前台占用**：使用 `front` 的控制器在发送点击或按键前会核验窗口身份、前台与遮挡，不满足即停止；`postmessage` 是尽力而为的窗口消息，返回成功不代表目标程序已响应，必须以画面变化验收。不要在同一时间让多个工具控制同一窗口或设备。
@@ -33,7 +33,7 @@ ok-script 仍受其原许可证约束；本项目的 AGPL-3.0 不替代其许可
 
 ### 桌面版
 
-1. 从发布页获取 `GameDock.exe`（如 Releases 提供，请以发布页说明与校验和为准），复制到本机任意目录并双击。
+1. 从发布页获取 `GameDock.exe`（若发布页提供校验和，请先核验），复制到本机任意目录并双击。
 2. 首次启动会展开内置运行文件到 `%LOCALAPPDATA%\GameDock\runtime\<digest>\`，随后打开程序库；启动时不会自动运行任何程序。
 3. 在界面中检查目标、在「启动选项」里选择仅启动程序的 `clean` 选项或运行已配置的脚本，并查看「运行记录」与打卡状态。
 
@@ -91,14 +91,14 @@ python -B game_tasks/desktop/smoke.py
 | [game_tasks/](game_tasks/) | 桌面版、网页控制台、任务引擎与通用控制器，详见 [game_tasks/README.md](game_tasks/README.md) |
 | [game_tasks/main.py](game_tasks/main.py) · [panel.py](game_tasks/panel.py) | 命令行入口与本机网页服务 |
 | [game_tasks/desktop/](game_tasks/desktop/) | 桌面启动器源码、构建脚本与冒烟测试 |
-| [game_tasks/tasks/](game_tasks/tasks/) | 通用任务接口与空任务注册表 |
-| [game_tasks/skills/](game_tasks/skills/) | 面向 Agent 的 `gamedock-setup` Skill 与分发说明 |
+| [game_tasks/tasks/](game_tasks/tasks/) | 任务扩展接口与默认任务注册表 |
+| [game_tasks/skills/](game_tasks/skills/) | 面向 Agent 的 `gamedock-setup` Skill 与使用说明 |
 | [game_tasks/profiles.py](game_tasks/profiles.py) · [profile_cli.py](game_tasks/profile_cli.py) | `profiles.json` 清单解析与离线 CLI |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSES/](LICENSES/) | 第三方组件清单与许可证原文 |
 
 ## 配置与本机数据
 
-公开仓库不包含特定使用者的本机目录、账号或安装位置；默认路径按当前用户的数据目录计算，可用环境变量覆盖。
+仓库不包含任何使用者的本机目录、账号或安装位置；默认路径按当前用户的数据目录计算，可用环境变量覆盖。
 
 - **打包版数据目录**：`%LOCALAPPDATA%\GameDock\data\game_tasks`。`targets.local.json` 位于该目录，`run\` 下保存 `library.json`、`profiles.json`、`checklist.json`、运行报告、日志与锁。
 - **源码模式**：默认使用 `game_tasks\run\`（已被 Git 忽略）；`profile_cli.py` 未指定 `--root` 时依次使用 `GAMEDOCK_RUN_DIR`、`%LOCALAPPDATA%\GameDock\data\game_tasks\run` 或自身旁的 `run`。
@@ -106,11 +106,15 @@ python -B game_tasks/desktop/smoke.py
 - **目标配置**：`targets.local.json` 由 `targets.example.json` 复制而来，保存窗口标题、ADB 序列号、包名与输入方式；不会随源码或分发包提供。
 - **日志与报告**：GameDock 自身的运行记录包含 `run.log` 与本轮 `report.json`，保存在本机数据目录，不会自动删除，也不随仓库分发。
 
-## Skill 与分发
+## Skill 与配置
 
-`game_tasks/skills/gamedock-setup/` 是面向 Agent 的配置 Skill，包含 `SKILL.md`、`references/`、`scripts/` 与 `agents/`。构建时会生成 `GameDock-Skill.zip`，内含 Skill 分发说明 `README.md`（来自 `game_tasks/skills/README.md`）与 `gamedock-setup` 的 7 个文件，共 8 个条目。
+`game_tasks/skills/gamedock-setup/` 是面向 Agent 的配置 Skill，用于为本机程序与外部脚本发现路径、生成并校验 `profiles.json`，再通过随包 CLI 或 GameDock 程序库导入。Skill 源码包含 `SKILL.md`、`references/`、`scripts/` 与 `agents/`。
 
-分发给他人时只携带 `GameDock.exe` 与 `GameDock-Skill.zip`，不要携带本机的 `targets.local.json`、`library.json`、`profiles.json`、报告、截图或账号。Skill 本身不执行程序、不授予管理员权限，真实运行与 UAC 由对方本机用户确认。详见 [game_tasks/skills/README.md](game_tasks/skills/README.md)。
+构建脚本 `game_tasks/desktop/build.py` 会生成 `GameDock-Skill.zip`。ZIP 内含根 `README.md`（来自 `game_tasks/skills/README.md`）与 `gamedock-setup/` 下的 7 个文件，共 8 个文件：`SKILL.md`、`agents/openai.yaml`、`references/schema.md`、`references/verification.md`、`references/examples.md`、`scripts/inspect_profiles.py`、`scripts/run_profile_cli.ps1`。
+
+使用时可解压 `GameDock-Skill.zip`，将 `gamedock-setup/` 放入自己的 Agent Skills 目录（例如 `~/.codex/skills/gamedock-setup/`），或直接让 Agent 读取解压目录。随后让 Agent 按 Skill 为本机程序生成、校验并安装 `profiles.json`；若不使用 CLI，则由使用者通过 GameDock 程序库的「导入 profiles」导入。打包版首次使用随包 CLI 前，需先启动一次 `GameDock.exe` 以展开 runtime。
+
+发布或共享时只需提供 `GameDock.exe` 与 `GameDock-Skill.zip`，不要包含本机的 `targets.local.json`、`library.json`、`profiles.json`、运行报告、截图或账号。Skill 本身不执行程序、不授予管理员权限，真实运行和 UAC 由使用者在本地确认。详见 [game_tasks/skills/README.md](game_tasks/skills/README.md)。
 
 ## 许可证
 

@@ -1,6 +1,6 @@
 # GameDock 通用任务控制器
 
-GameDock 提供 Windows 桌面启动器、本机网页控制台和[命令行](main.py)。默认不内置任何具体游戏适配或任务；`tasks` 为空壳，目标程序通过 `profiles.json`、桌面版「添加本机 EXE」或源码中的通用 `Task` 接口接入。
+GameDock 提供 Windows 桌面启动器、本机网页控制台和[命令行](main.py)。默认不内置任何具体游戏适配或任务；`tasks` 不注册内置任务，目标程序通过 `profiles.json`、桌面版「添加本机 EXE」或源码中的通用 `Task` 接口接入。
 
 ## 桌面启动器
 
@@ -15,7 +15,7 @@ GameDock 提供 Windows 桌面启动器、本机网页控制台和[命令行](ma
 | 手动打卡 | 点击「标记完成」，完成后可再次点击撤销。切换「未完成」只看剩余项 |
 | 查看记录 | 程序库卡片查看打卡状态；「运行记录」展示 GameDock 的执行报告 |
 | 添加程序 | 桌面版「添加本机 EXE」选择程序并确认名称。自选程序支持启动和打卡，移出程序库会保留原文件和打卡历史 |
-| 导入程序与脚本清单 | 桌面版「导入 profiles」选择 `profiles.json`；网页版可在页面中导入。导入只写 `<run>\profiles.json`，不修改 `library.json`；同 ID 默认冲突报错，确认覆盖时勾选「覆盖同编号的已有配置」。当前界面没有导出或编辑清单入口，`profile_cli.py export` 只导出单个 profile |
+| 导入程序与脚本清单 | 桌面版「导入 profiles」选择 `profiles.json`；网页版可在页面中导入。导入只写 `<run>\profiles.json`，不修改 `library.json`；同 ID 默认冲突报错，确认覆盖时勾选「覆盖同编号的已有配置」。单个 profile 可由 `profile_cli.py export` 导出，导出的是 profile 对象而非整包清单 |
 | 停止任务 | 单项任务可从控制台任务卡片停止；停止当前任务并清理本轮进程。任务进行中关闭 GameDock 会最小化 |
 
 手动打卡按本机时间 **04:00** 分日。GameDock 报告、手动打卡与 `profiles.json` 脚本结果分别记录；成功判定只认清单中 `success` 规则的实际证据，不把「已发送启动指令」或「进程已启动」当作完成。
@@ -31,10 +31,10 @@ GameDock 不提供任意命令执行、任意坐标或任意目标路径入口�
 ### 文件位置与升级
 
 - 公开构建产物不随源码仓库提交；如从发布页下载 `GameDock.exe`，请复制到当前用户目录后运行。首次启动会将内置运行文件展开到 `%LOCALAPPDATA%\GameDock\runtime\<digest>\`；依赖本机已安装的 .NET Framework 和 WebView2 运行时。
-- 打包版使用 `%LOCALAPPDATA%\GameDock\data\game_tasks` 保存本机数据，`targets.local.json` 位于该目录，运行记录与 `checklist.json`、`library.json`、`profiles.json` 保存在其 `run` 子目录。源码模式仍可使用工作区的 `run`。构建不会把这些文件、账号、报告或截图装入 EXE；升级或换机时原记录需单独迁移。
+- 打包版使用 `%LOCALAPPDATA%\GameDock\data\game_tasks` 保存本机数据，`targets.local.json` 位于该目录，运行记录与 `checklist.json`、`library.json`、`profiles.json` 保存在其 `run` 子目录。源码模式未指定 `GAMEDOCK_RUN_DIR` 时，若 `%LOCALAPPDATA%\GameDock\data\game_tasks` 存在则使用其 `run`，否则使用源码检出目录下的 `run`。构建不会把这些文件、账号、报告或截图装入 EXE；升级或换机时原记录需单独迁移。
 - 程序库和控制台使用同一套本地静态资源，不加载远程页面或远程脚本。
 
-修改源码后先关闭正在运行的启动器和网页服务，在工作区根目录执行下列命令。首次构建从 Python、PyPI 与 NuGet 下载固定版本的依赖并校验摘要，后续可复用 `desktop/.build` 缓存。编译使用系统 .NET Framework 64 位编译器。
+修改源码后先关闭正在运行的启动器和网页服务，在源码检出目录执行下列命令。首次构建从 Python、PyPI 与 NuGet 下载固定版本的依赖并校验摘要，后续可复用 `desktop/.build` 缓存。编译使用系统 .NET Framework 64 位编译器。
 
 ```powershell
 python -B -m unittest discover -s game_tasks/tests
@@ -48,18 +48,19 @@ python -B game_tasks/desktop/smoke.py
 
 双击 [启动控制台.cmd](启动控制台.cmd) 打开 [本机控制台](http://127.0.0.1:18765/)。后台使用 [panel.py](panel.py)，只监听回环地址；页面右上角退出服务。控制台可保存窗口/ADB 目标、导入 `profiles.json`、检查画面、预检、执行任务、手动打卡与清理相关进程。所有真实运行都需要显式确认。
 
-## 从工作区根目录开始
+## 从源码目录开始
 
-需要 Python 3.10+ 和 Pillow。Windows 控制使用系统自带的 Win32 接口，安卓控制需要可用的 adb。
+需要 Python 3.10+ 和 Pillow。Windows 控制使用系统自带的 Win32 接口，安卓控制需要可用的 adb。以下命令在源码目录 `game_tasks/` 内执行；从仓库根目录开始时可先切换到该目录：
 
 ```powershell
 Set-Location .\game_tasks
+python -m pip install -r requirements.txt
 python main.py --help
 python main.py list
 python -m unittest discover -s tests -v
 ```
 
-本机已有 Pillow。新环境可用 `python -m pip install -r requirements.txt` 安装。以上测试使用模拟窗口和模拟设备，不会发送真实输入。下文所有命令都在 `game_tasks/` 内运行。
+`python -m pip install -r requirements.txt` 用于安装或更新 Pillow 依赖。以上测试使用模拟窗口和模拟设备，不会发送真实输入。后续命令行示例同样以 `game_tasks/` 为当前目录。
 
 `main.py run <name>` 默认只预检；在命令末尾加 `--execute` 才会正式运行并发送输入。默认没有注册任何内置任务，请通过 `profiles.json` 或源码中的通用任务接口添加任务。
 
@@ -122,7 +123,7 @@ python main.py check android --save      # 将检查帧保存为 screen.png
 
 每个任务在 [tasks/](tasks/) 新建一个模块，再到 [tasks/__init__.py](tasks/__init__.py) 显式注册。模块导入时只定义函数和常量，所有操作都放在任务函数里。
 
-下面是只读的接入示例，未注册进当前清单。假设文件名为 `tasks/sample.py`。
+下面是只读的接入示例，未注册进默认任务表。假设文件名为 `tasks/sample.py`。
 
 ```python
 from runtime import Context

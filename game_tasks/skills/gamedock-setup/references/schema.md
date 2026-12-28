@@ -1,6 +1,6 @@
 # profiles.json schema 1
 
-本文件描述 GameDock 当前 `profiles.py` 实现的清单格式。清单是用户数据，不是源码；安装只改 `run\profiles.json`，不修改 `library.json`、报告或目标程序文件。
+本文件描述 GameDock 的 `profiles.py` 实现的 schema 1 清单格式。清单是用户数据，不是源码；安装只改 `run\profiles.json`，不修改 `library.json`、报告或目标程序文件。
 
 ## 顶层与存储
 
@@ -13,8 +13,8 @@
 - `profiles.json` 最大 512 KiB，UTF-8（可带 BOM）。未知字段会被拒绝。
 - 数据目录是 GameDock 的 `run`：默认 `%LOCALAPPDATA%\GameDock\data\game_tasks\run`。CLI 支持 `--root <run>`；未给 `--root` 时先看 `GAMEDOCK_RUN_DIR`，再在 `%LOCALAPPDATA%\GameDock\data\game_tasks` 存在时用其 `run`，否则用 CLI 自身旁边的 `run`。
 - `install` 按 profile id 合并进现有清单，新 ID 追加，同 ID 默认报错；只有 `--replace` 才替换同 ID。写入使用 `profiles.tmp` 原子替换。
-- 当前 CLI 不会自动生成 `.bak`。需要保留原清单时，由用户在安装前把现有 `profiles.json` 复制到安全位置。
-- `profile_cli.py export <profile_id> <outfile>` 导出单个 profile 对象（不是 `{"schema":1,"profiles":[...]}` 包装）；不能直接把该文件当作整包清单 `install`。需要整包备份/迁移时，由用户复制 `profiles.json` 或把它包装为 `profiles` 数组。当前桌面界面只有「导入 profiles」入口，没有 UI 导出或编辑能力；导入同样只写 `<run>\profiles.json`，不修改 `library.json`。
+- CLI 不会自动生成 `.bak`。需要保留原清单时，由使用者在安装前把现有 `profiles.json` 复制到安全位置。
+- `profile_cli.py export <profile_id> <outfile>` 导出单个 profile 对象（不是 `{"schema":1,"profiles":[...]}` 包装）；不能直接把该文件当作整包清单 `install`。需要整包备份/迁移时，由使用者复制 `profiles.json` 或把它包装为 `profiles` 数组。程序库界面提供「导入 profiles」入口，不提供整包清单的导出或编辑入口；导入同样只写 `<run>\profiles.json`，不修改 `library.json`。
 
 ## Profile
 
@@ -22,7 +22,7 @@
 |---|---|---|
 | `id` | 否 | 必须形如 `user-<16位小写十六进制>`，且必须等于启动器路径规范化后的 `user-` + SHA-256 前 16 位（与 `library.py` 的 `game_id` 一致，`os.path.normcase(str(path))`）。省略时自动生成。 |
 | `title` | 是 | 1–36 个可见字符，所有 profile 不能重名。 |
-| `description` | 否 | 0–200 个可见字符；省略时由 `profiles.py` 使用默认描述（当前实现为 `本机游戏`，属于通用占位文案）。 |
+| `description` | 否 | 0–200 个可见字符；省略时由 `profiles.py` 使用默认描述 `本机游戏`，属于通用占位文案。 |
 | `game` | 是 | 目标程序启动配置对象，字段如下。 |
 | `scripts` | 否 | 脚本数组，默认 `[]`，最多 16 项；同 profile 内 `id` 与 `title` 都不能重复。 |
 
@@ -32,7 +32,7 @@
 |---|---|---|
 | `launcher` | 是 | 本机绝对 `.exe` 路径，非 UNC、不能含 `..`。 |
 | `args` | 否 | 字符串数组，默认 `[]`；最多 32 项，每项 ≤1024 字符且不含 NUL。 |
-| `working_dir` | 否 | 本机绝对目录；省略时启动器以自身所在目录运行。当前启动器调用和预检支持该 `cwd`，校验/路径检查也会验证该目录。 |
+| `working_dir` | 否 | 本机绝对目录；省略时启动器以自身所在目录运行。启动器调用和预检使用该 `cwd`，校验/路径检查也会验证该目录。 |
 
 Profile 的启动选项由 `game.launcher` 和每个脚本生成：
 
@@ -152,7 +152,7 @@ Profile 的启动选项由 `game.launcher` 和每个脚本生成：
 ## 任务 ID 与路径校验
 
 - Profile ID：`user-` + 16 位小写十六进制，基于启动器路径规范化（`os.path.normcase(str(path))`）后的 SHA-256 前 16 位；显式给出时必须匹配。所有 profile ID 不能重复。
-- 脚本任务 ID：`p-<profile id 去掉 "user-" 后的前 8 位>-<script.id>`，例如 `p-1a2b3c4d-daily`；所有任务 ID 全局不能冲突（当前同 profile 内脚本 id 唯一即可避免大部分冲突）。
+- 脚本任务 ID：`p-<profile id 去掉 "user-" 后的前 8 位>-<script.id>`，例如 `p-1a2b3c4d-daily`；所有任务 ID 全局不能冲突，同一 profile 内脚本 `id` 唯一可避免本 profile 的冲突。
 - `title` 与 `script.title` 均需 1–36 个可见字符；profile 标题全局唯一，脚本标题同 profile 内唯一。
 - `validate`/`install --check-files`/`doctor` 检查：launcher、脚本 exe、脚本 working_dir、update exe 与 update working_dir、cleanup roots、cleanup patterns 的 dir。`files` 中不存在的额外 exe 不会在 `doctor` 的缺失列表里报出；仍建议确认其真实存在。
 - 路径解析后若为错误类型（文件当目录、目录当 exe）也视为缺失。

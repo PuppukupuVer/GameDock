@@ -1,6 +1,6 @@
 # profiles.json 完整示例
 
-以下都是示例，必须把 `C:\Games\Example\...`、`C:\Tools\Example\...`、`C:\Users\Example\...` 和 `python.exe` 替换为本机真实路径；不要把示例路径直接写入朋友电脑。每个示例都可保存为临时 UTF-8 JSON 文件，再按“复制示例到临时文件”步骤安装。
+以下都是示例，必须把 `C:\Games\Example\...`、`C:\Tools\Example\...`、`C:\Users\Example\...` 和 `python.exe` 替换为本机真实路径；不要把示例路径直接写入本机清单。每个示例都可保存为临时 UTF-8 JSON 文件，再按“复制示例到临时文件”步骤安装。
 
 ## A. 只启动程序
 
@@ -293,4 +293,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" instal
 powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" list
 ```
 
-`-Root` 是本 helper 的 PowerShell 参数，会转发为 `profile_cli.py` 的 `--root`；其余 CLI 参数原样透传，`profile_cli.py` 仍接受 `--root` 与 `--root=<run>`。不要同时传 `-Root` 与 `--root`。只有用户确认覆盖同 ID 时才在 `install` 后加 `--replace`。若包内没有 `profile_cli.py`，不要改源码或要求朋友安装 Python：把临时清单交给用户从程序库「导入 profiles」导入（同 ID 冲突默认失败，确认覆盖时才勾选替换）。本目录没有单独的 `examples.json`，请把所选示例保存为临时文件；不要修改 GameDock 源码或 `library.json`。
+`-Root` 是本 helper 的 PowerShell 参数，会转发为 `profile_cli.py` 的 `--root`；其余 CLI 参数原样透传，`profile_cli.py` 仍接受 `--root` 与 `--root=<run>`。不要同时传 `-Root` 与 `--root`。只有使用者确认覆盖同 ID 时才在 `install` 后加 `--replace`。若包内没有 `profile_cli.py`，不要修改源码，也不要要求使用者另装 Python：把临时清单交给使用者从程序库「导入 profiles」导入（同 ID 冲突默认失败，确认覆盖时才勾选替换）。本目录没有单独的 `examples.json`，请把所选示例保存为临时文件；不要修改 GameDock 源码或 `library.json`。

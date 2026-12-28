@@ -4,9 +4,9 @@
 
 ## 1. 只读校验
 
-朋友电脑上首次启动 `GameDock.exe` 后，runtime 解包到 `%LOCALAPPDATA%\GameDock\runtime\<digest>\`，CLI 位于 `<runtime>\app\game_tasks\profile_cli.py`。先只读确认该文件存在；可用本 Skill 的定位辅助脚本自动选择同时包含 `python.exe` 与 `app\game_tasks\profile_cli.py` 的 runtime（多个时选最近修改的目录），也可在已知 AppRoot 时直接调用包内 Python：
+在本机首次启动 `GameDock.exe` 后，runtime 解包到 `%LOCALAPPDATA%\GameDock\runtime\<digest>\`，CLI 位于 `<runtime>\app\game_tasks\profile_cli.py`。先只读确认该文件存在；可用本 Skill 的定位辅助脚本自动选择同时包含 `python.exe` 与 `app\game_tasks\profile_cli.py` 的 runtime（多个时选最近修改的目录），也可在已知 AppRoot 时直接调用包内 Python：
 
-校验版本一致性：`GameDock-Skill.zip` 应包含根 `README.md` 与 `gamedock-setup` 全部 7 个文件，解压后整体替换 `gamedock-setup/` 目录，不要只覆盖单个 `SKILL.md`；同时用 `Get-Item <GameDock.exe>` 与 `<runtime>\app\game_tasks\profile_cli.py` 的文件版本/修改时间核对 `GameDock.exe` 与 runtime CLI 来自同一次分发。若文件版本或来源不一致，先让用户重新解压同一次分发的 `GameDock.exe` 再校验。
+校验版本一致性：`GameDock-Skill.zip` 应包含根 `README.md` 与 `gamedock-setup` 全部 7 个文件，解压后整体替换 `gamedock-setup/` 目录，不要只覆盖单个 `SKILL.md`；同时用 `Get-Item <GameDock.exe>` 与 `<runtime>\app\game_tasks\profile_cli.py` 的文件版本/修改时间核对 `GameDock.exe` 与 runtime CLI 来自同一次发布。若文件版本或来源不一致，先让使用者重新解压同一次发布的 `GameDock.exe` 再校验。
 
 ```powershell
 $helper = "<Skill目录>\scripts\run_profile_cli.ps1"
@@ -18,7 +18,7 @@ $appRoot = "<runtime目录>\app\game_tasks"
 & "<runtime目录>\python.exe" -B "$appRoot\profile_cli.py" --root "<run>" validate "<清单文件>"
 ```
 
-- 辅助脚本只定位文件并调用包内 Python，不修改文件、不启动程序或 UI、不提权。`-Root` 是本 helper 的 PowerShell 参数，会转发为 `profile_cli.py` 的 `--root`；其余 CLI 参数原样透传，`profile_cli.py` 仍接受 `--root` 与 `--root=<run>`。不要同时传 `-Root` 与 `--root`。可用 `-RuntimeRoot <目录>` 或环境变量 `GAMEDOCK_RUNTIME_ROOT` 覆盖默认 runtime 位置，也可用 `-AppRoot <含 profile_cli.py 的目录>`。找不到时输出中文错误并非零退出。若实际分发包的 runtime 里没有 `profile_cli.py`，不要改源码或要求朋友安装 Python，转到第 2 节的界面导入。
+- 辅助脚本只定位文件并调用包内 Python，不修改文件、不启动程序或 UI、不提权。`-Root` 是本 helper 的 PowerShell 参数，会转发为 `profile_cli.py` 的 `--root`；其余 CLI 参数原样透传，`profile_cli.py` 仍接受 `--root` 与 `--root=<run>`。不要同时传 `-Root` 与 `--root`。可用 `-RuntimeRoot <目录>` 或环境变量 `GAMEDOCK_RUNTIME_ROOT` 覆盖默认 runtime 位置，也可用 `-AppRoot <含 profile_cli.py 的目录>`。找不到时输出中文错误并非零退出。若所用发布包的 runtime 里没有 `profile_cli.py`，不要修改源码，也不要要求使用者安装 Python，转到第 2 节的界面导入。
 - `validate` 不写盘；不加 `--check-files` 时只做 schema/规则校验，并仍会列出缺失路径但不以缺失判失败。加 `--check-files` 才要求路径存在。
 - `doctor` 检查当前已安装 `<run>\profiles.json` 的结构与路径；不存在清单时是 0 个配置，不代表清单已验证。
 - 有错误时退出码通常为 2（参数/解析/校验失败），修复清单后重跑。
@@ -33,13 +33,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" list -
 ```
 
 - `install` 前先让用户确认将新增或替换的 profile id、启动器和脚本范围。新 ID 合并追加；同 ID 默认报错。只有用户明确确认覆盖同 ID 时才加 `--replace`。
-- 当前 CLI 不自动备份。需要回滚时，用户可把安装前的 `<run>\profiles.json` 复制为单独备份文件；需要移除单个配置可用 `profile_cli.py --root "<run>" remove <profile_id>` 或 `run_profile_cli.ps1 -Root "<run>" remove <profile_id>`（只改清单，不删目标程序文件）。
+- CLI 不自动备份。需要回滚时，用户可把安装前的 `<run>\profiles.json` 复制为单独备份文件；需要移除单个配置可用 `profile_cli.py --root "<run>" remove <profile_id>` 或 `run_profile_cli.ps1 -Root "<run>" remove <profile_id>`（只改清单，不删目标程序文件）。
 - 不要手改 `library.json`、`targets.local.json`、GameDock 安装目录或打包资源。
 
 ### 桌面界面导入（没有可用 CLI 时）
 
-1. 把生成并自检过的 `profiles.json` 交给用户，说明清单会引用本机可执行文件并用于启动和清理；只导入用户信任的清单。
-2. 用户启动 `GameDock.exe`，在程序库工具栏点击「导入 profiles」，选择该 JSON；在确认框中核对路径与范围后点击「导入」。当前没有 UI 导出或编辑能力，`profile_cli.py export` 只导出单个 profile。
+1. 把生成并自检过的 `profiles.json` 交给使用者，说明清单会引用本机可执行文件并用于启动和清理；只导入使用者信任的清单。
+2. 使用者启动 `GameDock.exe`，在程序库工具栏点击「导入 profiles」，选择该 JSON；在确认框中核对路径与范围后点击「导入」。界面不提供整包清单的导出或编辑入口；`profile_cli.py export` 只导出单个 profile。
 3. 导入只写入 `<run>\profiles.json`，不修改 `library.json`。新 ID 追加；同 ID 默认冲突并提示失败。只有用户明确确认覆盖同 ID 时，才勾选「覆盖同编号已有配置」（等同 `--replace`）。
 4. 记录界面提示与导入后的 profile 列表；不要把界面导入成功写成 `validate` 或 `doctor` 已通过。仍建议在用户授权后用 `inspect_profiles.py` 只读检查潜在路径缺失。
 
@@ -47,7 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" list -
 
 在用户授权并确认 UAC 后，用户自行启动 GameDock：
 
-- 程序库应出现清单中的 profile 标题和启动选项；可先看列表/预检，不运行真实目标程序。若当前界面没有「导入 profiles」入口，以实际版本为准；请用户提供包含该入口的 `GameDock.exe`，或仅在 CLI 实际存在时用随包 CLI。
+- 程序库应出现清单中的 profile 标题和启动选项；可先看列表/预检，不运行真实目标程序。若实际版本的界面没有「导入 profiles」入口，请使用者提供包含该入口的 `GameDock.exe`，或仅在 CLI 实际存在时用随包 CLI。
 - 每次运行会在 `<run>\<时间戳-随机>\` 生成 `report.json`、`run.log`；脚本任务另有 `script-output.log`，更新任务另有 `update-output.log`。
 - 重点读 `report.json`：`task`、`status`（`done`/`failed`/`timeout`/`cancelled`）、`reason`、`elapsed_sec`、`evidence.profile_id`、`evidence.script_id`、`evidence.exit_code`、`evidence.rule_results`。规则通过看 `rule_results[].ok` 与 `detail`，不要只看 `status`。
 - 预检只检查路径和规则，不启动程序/脚本；`status=done` 的预检不是真实任务执行成功。
