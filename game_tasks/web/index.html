@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#edf7fa">
+<title>GameDock · 本机控制台</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap topbar">
+    <a class="brand" href="#library"><img src="/logo.svg" alt="">GameDock</a>
+    <nav aria-label="主导航">
+      <a href="#library" data-page="library">程序库</a>
+      <a href="#console" data-page="console">任务</a>
+      <a href="#history" data-page="history">运行记录</a>
+      <a href="#devices" data-page="devices">设备</a>
+    </nav>
+    <div class="tools">
+      <span class="service" id="service"><b class="dot"></b><span>连接中</span></span>
+      <span class="divider"></span>
+      <button class="icon" data-action="help" title="使用说明" aria-label="使用说明">?</button>
+      <button class="icon" data-action="shutdown" title="关闭本地服务" aria-label="关闭本地服务">⏻</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="problem" role="alert" hidden></div>
+  <section id="library">
+    <div class="page-head">
+      <div>
+        <h1>程序库</h1>
+        <p class="sub">本工具不内置任何游戏。通过 profiles.json 或本机 EXE 添加自己的程序与脚本。</p>
+      </div>
+      <div class="group">
+        <button class="quiet" data-action="add-profile" id="add-profile">导入 profiles</button>
+        <button class="primary" data-action="add-game" id="add-game">添加本机 EXE</button>
+      </div>
+    </div>
+    <div id="library-list" class="cards"></div>
+    <p class="note">桌面版可直接选择本机 EXE；浏览器版可导入 profiles.json，或把清单放入本机数据目录的 run/profiles.json。</p>
+  </section>
+  <section id="console" hidden>
+    <div class="page-head">
+      <div><h1>任务</h1><p class="sub">运行 profile 任务与设备检查，查看当前进度。</p></div>
+      <span id="status" class="pill">待机中</span>
+    </div>
+    <div id="active" hidden></div>
+    <div class="cols">
+      <section class="panel task-panel">
+        <div class="panel-head">
+          <h2>任务列表</h2>
+          <div class="segment" id="task-filter" role="group" aria-label="任务类型">
+            <button data-filter="all" aria-pressed="true">全部</button>
+            <button data-filter="game" aria-pressed="false">Profile 任务</button>
+            <button data-filter="check" aria-pressed="false">设备检查</button>
+          </div>
+        </div>
+        <div id="tasks" tabindex="0" aria-label="任务列表"></div>
+      </section>
+      <section class="panel logs">
+        <div class="panel-head">
+          <h2>运行日志</h2>
+          <div class="group">
+            <label class="auto">自动滚动<input type="checkbox" checked id="scroll"><span></span></label>
+            <button class="quiet" data-action="copy">复制</button>
+            <button class="quiet" data-action="clear">清空显示</button>
+          </div>
+        </div>
+        <div id="lines" role="log"></div>
+      </section>
+    </div>
+    <section class="panel" id="board">
+      <div class="panel-head">
+        <h2>手动打卡</h2>
+        <span id="board-date" class="tiny"></span>
+      </div>
+      <div id="games" class="cards"></div>
+    </section>
+  </section>
+  <section id="devices" hidden>
+    <div class="page-head">
+      <div><h1>设备</h1><p class="sub">保存本机窗口或 ADB 目标，用于只读画面检查。</p></div>
+      <button class="primary" data-action="add">添加设备</button>
+    </div>
+    <section class="panel" id="game-inputs">
+      <div class="panel-head">
+        <div>
+          <h2>输入偏好</h2>
+          <p class="tiny">仅对当前 profiles 与自选程序记录偏好；GameDock 不向外部脚本传递输入方式。</p>
+        </div>
+        <button class="primary" data-action="save-inputs">保存</button>
+      </div>
+      <div id="game-input-list"></div>
+    </section>
+    <div id="device-list" class="cards"></div>
+  </section>
+  <section id="history" hidden>
+    <div class="page-head">
+      <h1>运行记录</h1>
+      <select id="result-filter" aria-label="按状态筛选">
+        <option value="">全部状态</option>
+        <option value="done">成功</option>
+        <option value="failed">失败</option>
+        <option value="timeout">超时</option>
+        <option value="cancelled">已停止</option>
+      </select>
+    </div>
+    <div class="history-summary">今日运行 <b id="total">0</b> 次　成功 <b id="done">0</b>　失败 <b id="failed">0</b>　累计耗时 <b id="time">00:00:00</b></div>
+    <div class="panel" id="records"></div>
+    <p class="note">显示最近 100 条记录，完整报告保存在本机数据目录的 run 下。</p>
+  </section>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

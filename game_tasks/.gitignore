@@ -1,0 +1,7 @@
+/targets.local.json
+/run/
+__pycache__/
+*.py[cod]
+.venv/
+/desktop/.build/
+/desktop/dist/

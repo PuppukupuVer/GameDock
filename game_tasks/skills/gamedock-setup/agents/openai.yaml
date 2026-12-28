@@ -1,0 +1,4 @@
+interface:
+  display_name: "GameDock 程序与脚本配置"
+  short_description: "为本机程序生成并校验 GameDock profiles.json"
+  default_prompt: "使用 $gamedock-setup 为本机程序发现路径、确认脚本行为并生成、校验 GameDock profiles.json。"

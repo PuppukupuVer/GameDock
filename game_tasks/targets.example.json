@@ -1,0 +1,17 @@
+{
+  "game_input": {
+    "desktop": "front",
+    "android": "front"
+  },
+  "desktop": {
+    "type": "windows",
+    "title": "替换为完整窗口标题",
+    "input": "front"
+  },
+  "android": {
+    "type": "adb",
+    "adb": "adb",
+    "serial": "替换为设备序列号",
+    "package": "com.example.app"
+  }
+}

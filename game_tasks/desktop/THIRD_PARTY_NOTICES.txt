@@ -1,0 +1,49 @@
+GameDock 与随附第三方组件声明
+==============================
+
+本程序及随附第三方组件如下。第 0 项为本程序根项目；第 1-3 项为随附的第三方运行时组件，
+各自保留其原许可证，不因根项目的 AGPL-3.0 而改变。
+
+0. GameDock 根项目
+   许可证：GNU Affero General Public License v3.0（AGPL-3.0）
+   许可证文件：LICENSE（构建 payload 中位于 app/LICENSE）
+   说明：本仓库不内置任何具体游戏适配或游戏任务，目标程序、脚本与参数由使用者在本机配置。
+
+1. Pillow
+   版本：12.3.0
+   许可证：MIT-CMU
+   源码：https://github.com/python-pillow/Pillow
+   PyPI：https://pypi.org/project/pillow/12.3.0/
+   许可证文件：Lib/site-packages/pillow-12.3.0.dist-info/licenses/LICENSE
+
+2. WebView2 SDK
+   版本：1.0.4402.50
+   许可证：BSD-3-Clause
+   上游项目：https://developer.microsoft.com/microsoft-edge/webview2/
+   许可证文件：WebView2-LICENSE.txt
+
+3. CPython
+   版本：3.14.6
+   许可证：PSF-2.0
+   源码：https://github.com/python/cpython
+   许可证文件：LICENSE.txt
+
+参考项目与归属
+--------------
+
+GameDock 在 Windows 键盘消息格式等方面参考了 ok-script：
+
+   ok-script
+   项目：https://github.com/ok-oldking/ok-script
+   网站：https://ok-script.com/
+   许可证：Apache License 2.0，并附加 Commons Clause License Condition v1.0 与 additional terms
+   完整许可证原文：源码仓库 LICENSES/ok-script-LICENSE.txt
+
+ok-script 的 Commons Clause 限制不得销售（Sell）该软件，其附加条款还要求在使用、引用或
+衍生项目中合理显著地标注 ok-script 并链接到其网站或 GitHub 仓库。ok-script 仍受其原许可证
+约束，本项目的 AGPL-3.0 不替代其许可证。当前工程审计仅确认 game_tasks/controllers/win32.py
+中 key_lparam 的注释涉及 ok-script / Windows 键盘消息格式，不构成对是否复制或改编代码的
+法律定性；如未来复制或改编其代码，应按其完整许可证处理。
+
+第三方 Python 发行包的许可证文本保存在 Lib/site-packages/<发行包>.dist-info/ 下（部分包位于
+其 licenses/ 子目录），未被删除或修改；具体权利义务以各项目随附的许可证原文为准。

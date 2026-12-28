@@ -1,0 +1,178 @@
+# GameDock 通用任务控制器
+
+GameDock 提供 Windows 桌面启动器、本机网页控制台和[命令行](main.py)。默认不内置任何具体游戏适配或任务；`tasks` 为空壳，目标程序通过 `profiles.json`、桌面版「添加本机 EXE」或源码中的通用 `Task` 接口接入。
+
+## 桌面启动器
+
+双击桌面 **GameDock.exe** 打开程序库。窗口可缩放和最大化，重开会恢复位置；再次双击会唤回原窗口。程序使用系统 WebView2，内含独立的 Python 运行环境和前端资源，启动时不会自动运行任何程序。
+
+| 操作 | 入口 |
+|---|---|
+| 打开程序 | 卡片的「启动」或对应启动选项。启动选项由 `library.json` 或 `profiles.json` 生成 |
+| 仅启动程序 | 在「启动选项」中选择只包含启动器的 `clean` 选项；不会执行外部脚本 |
+| 运行外部脚本 | 使用 `profiles.json` 中的 `both-<script>` 或 `script-<script>` 选项；真实运行前需要确认 |
+| 手动清理相关进程 | 卡片的「清理进程」或确认框中的「结束相关进程」。只结束当前关联且命中清理规则的本轮进程 |
+| 手动打卡 | 点击「标记完成」，完成后可再次点击撤销。切换「未完成」只看剩余项 |
+| 查看记录 | 程序库卡片查看打卡状态；「运行记录」展示 GameDock 的执行报告 |
+| 添加程序 | 桌面版「添加本机 EXE」选择程序并确认名称。自选程序支持启动和打卡，移出程序库会保留原文件和打卡历史 |
+| 导入程序与脚本清单 | 桌面版「导入 profiles」选择 `profiles.json`；网页版可在页面中导入。导入只写 `<run>\profiles.json`，不修改 `library.json`；同 ID 默认冲突报错，确认覆盖时勾选「覆盖同编号的已有配置」。当前界面没有导出或编辑清单入口，`profile_cli.py export` 只导出单个 profile |
+| 停止任务 | 单项任务可从控制台任务卡片停止；停止当前任务并清理本轮进程。任务进行中关闭 GameDock 会最小化 |
+
+手动打卡按本机时间 **04:00** 分日。GameDock 报告、手动打卡与 `profiles.json` 脚本结果分别记录；成功判定只认清单中 `success` 规则的实际证据，不把「已发送启动指令」或「进程已启动」当作完成。
+
+桌面版和网页版共用本机 `127.0.0.1:18765`。如果先打开网页服务，桌面版会复用它。桌面版自行启动的服务随窗口空闲退出，网页模式单独启动的服务继续保留。若提示端口被占用，请在旧控制台右上角退出服务后重新打开。
+
+### 管理员权限与进程清理
+
+GameDock 主程序以 `requireAdministrator` 启动，因此双击桌面 `GameDock.exe` 时只需确认一次 UAC。主程序启动的 Python 服务和目标程序启动器继承管理员令牌；清理进程时受本机权限约束。目标程序自身仍可能按其配置请求权限。
+
+GameDock 不提供任意命令执行、任意坐标或任意目标路径入口。清理范围由 `profiles.json` 的 `cleanup`、`library.json` 中自选程序的启动器，或源码中的通用清理规则决定；默认只结束本轮新出现且命中规则的进程，并保护 GameDock 自身及其祖先进程。不要用 `taskkill` 按进程名全杀。
+
+### 文件位置与升级
+
+- 公开构建产物不随源码仓库提交；如从发布页下载 `GameDock.exe`，请复制到当前用户目录后运行。首次启动会将内置运行文件展开到 `%LOCALAPPDATA%\GameDock\runtime\<digest>\`；依赖本机已安装的 .NET Framework 和 WebView2 运行时。
+- 打包版使用 `%LOCALAPPDATA%\GameDock\data\game_tasks` 保存本机数据，`targets.local.json` 位于该目录，运行记录与 `checklist.json`、`library.json`、`profiles.json` 保存在其 `run` 子目录。源码模式仍可使用工作区的 `run`。构建不会把这些文件、账号、报告或截图装入 EXE；升级或换机时原记录需单独迁移。
+- 程序库和控制台使用同一套本地静态资源，不加载远程页面或远程脚本。
+
+修改源码后先关闭正在运行的启动器和网页服务，在工作区根目录执行下列命令。首次构建从 Python、PyPI 与 NuGet 下载固定版本的依赖并校验摘要，后续可复用 `desktop/.build` 缓存。编译使用系统 .NET Framework 64 位编译器。
+
+```powershell
+python -B -m unittest discover -s game_tasks/tests
+python -B game_tasks/desktop/build.py --install
+python -B game_tasks/desktop/smoke.py
+```
+
+若只想生成文件，去掉 `--install`。构建后会自动检查包内环境。`smoke.py` 使用临时端口和临时程序库验证清单导入、自选程序、打卡与清理路由，全程不启动目标程序。
+
+## 使用 GameDock 网页
+
+双击 [启动控制台.cmd](启动控制台.cmd) 打开 [本机控制台](http://127.0.0.1:18765/)。后台使用 [panel.py](panel.py)，只监听回环地址；页面右上角退出服务。控制台可保存窗口/ADB 目标、导入 `profiles.json`、检查画面、预检、执行任务、手动打卡与清理相关进程。所有真实运行都需要显式确认。
+
+## 从工作区根目录开始
+
+需要 Python 3.10+ 和 Pillow。Windows 控制使用系统自带的 Win32 接口，安卓控制需要可用的 adb。
+
+```powershell
+Set-Location .\game_tasks
+python main.py --help
+python main.py list
+python -m unittest discover -s tests -v
+```
+
+本机已有 Pillow。新环境可用 `python -m pip install -r requirements.txt` 安装。以上测试使用模拟窗口和模拟设备，不会发送真实输入。下文所有命令都在 `game_tasks/` 内运行。
+
+`main.py run <name>` 默认只预检；在命令末尾加 `--execute` 才会正式运行并发送输入。默认没有注册任何内置任务，请通过 `profiles.json` 或源码中的通用任务接口添加任务。
+
+## 普通 Windows 窗口和安卓 ADB 的目标配置
+
+在「设备」页添加 Windows 窗口或 Android 设备。配置写入 `targets.local.json` 并与命令行共用。自定义 adb 路径需要在此文件中填写。在「任务」页点击「检查画面」后会保存一张静态截图，可在对应运行记录的详情中查看。
+
+```powershell
+python main.py windows                  # 显示可见窗口的 PID 和完整标题
+python main.py windows --filter 示例    # 按标题片段筛选
+python main.py devices                  # 执行 adb devices -l
+```
+
+首次配置时，把 [targets.example.json](targets.example.json) 复制为 `targets.local.json`。每个顶层键代表一个目标，可以按程序、设备或实例命名。只填写用到的目标即可。
+
+```powershell
+if (-not (Test-Path -LiteralPath .\targets.local.json)) {
+    Copy-Item -LiteralPath .\targets.example.json -Destination .\targets.local.json
+}
+```
+
+| 平台 | 必填 | 可选 |
+|---|---|---|
+| `windows` | `title` 必须与完整窗口标题一致 | 多个同名窗口可用数字 `pid` 限定，重启后 PID 可能变化。`input` 选择 `front`（默认，真实鼠标键盘并受前台保护）或 `postmessage`（后台窗口消息，不移动鼠标、不要求前台） |
+| `adb` | `serial` 必须是已连接设备的序列号 | `adb` 是可执行文件名或路径。`package` 可限定前台应用，配置后无法识别包名时会停止 |
+| 两端通用 | `type` 选择以上平台 | `size` 为 `[宽, 高]`，单位为物理像素。省略时锁定本次运行的首帧尺寸 |
+
+示例中的窗口标题、设备序列号和包名需要替换。若暂时不检查包名，可移除 `package` 字段。设备需提前配对、授权并连接。程序不会自动选择第一台设备，也不会自动打开任何程序。
+
+### 输入方式与目标级覆盖
+
+`input` 支持 `front` 或 `postmessage`，也可在 `targets.local.json` 的 `game_input` 对象中按目标键保存偏好。`front` 在发送真实鼠标键盘前核验窗口身份、前台、遮挡和坐标；`postmessage` 通过窗口消息队列发送输入，不调用 `SetCursorPos`、`SendInput` 或 `SetForegroundWindow`，窗口失焦时仍可尝试操作，但仍要求窗口可见、未最小化且身份与位置未变化。
+
+```json
+{
+  "game_input": {
+    "desktop": "postmessage"
+  }
+}
+```
+
+`PostMessageW` 返回成功只表示消息已进入目标窗口队列，不等于目标程序已响应，必须以实际画面变化验收；必要时将 `input` 改回 `front`。外部脚本自行处理的界面不受 GameDock 的 `input` 设置影响。
+
+## 检查目标
+
+```powershell
+python main.py check desktop --delay 3   # 在 3 秒内手动切换到目标窗口
+python main.py check desktop --focus     # 尝试激活目标窗口一次
+python main.py check android             # 抓取一帧检查尺寸
+python main.py check android --save      # 将检查帧保存为 screen.png
+```
+
+`check` 不点击、不按键，默认只在内存里读取画面。`--config 其他文件.json` 可指定另一份目标配置。`--delay` 的等待时间计入超时。
+
+- Windows 截图读取窗口客户区，坐标原点在内容区域左上角，不含标题栏。默认通过 PrintWindow 后台抓图，窗口被遮挡或没有焦点时仍可读取，但必须可见且未最小化；独占全屏、DRM 或部分 DirectX 窗口可能返回黑帧并明确报错，不会用桌面截图冒充成功。
+- 安卓使用 `adb -s <serial> exec-out screencap -p` 截图和 `shell input` 操作。点击、滑动前会重新检查尺寸。设备旋转、窗口缩放或坐标越界时停止，避免使用失效坐标。
+- Windows 前台任务互斥，后台助手使用单独的后台锁，安卓按设备序列号互斥。运行时请避免多个工具同时控制同一个窗口或设备。
+
+## 增加通用任务
+
+每个任务在 [tasks/](tasks/) 新建一个模块，再到 [tasks/__init__.py](tasks/__init__.py) 显式注册。模块导入时只定义函数和常量，所有操作都放在任务函数里。
+
+下面是只读的接入示例，未注册进当前清单。假设文件名为 `tasks/sample.py`。
+
+```python
+from runtime import Context
+
+
+def run(ctx: Context) -> str:
+    frame = ctx.initial_frame
+    ctx.log(f"首帧尺寸 {frame.size}")
+    ctx.save(frame, "sample")
+    return "已取得目标画面"
+```
+
+然后在 `tasks/__init__.py` 的 `TASKS` 定义后追加以下两行。将 `desktop` 换成 `android` 即可用另一端测试这段只读示例。
+
+```python
+from . import sample
+
+TASKS["sample"] = Task("desktop", action=sample.run, timeout=30)
+```
+
+```powershell
+python main.py list
+python main.py run sample                  # 仅校验配置，不连接设备、不运行任务
+python main.py run sample --execute --delay 3
+```
+
+任务完成时返回非空的结果说明。实际任务应通过画面或本轮日志确认成功后再返回。遇到无法继续的状态可抛出 `ControlError`，运行器会记录原因。
+
+### 任务接口
+
+| 调用 | 含义 |
+|---|---|
+| `ctx.initial_frame` / `ctx.device.screenshot()` | 检查时的首帧 / 重新获取的 RGB 图像，类型为 `PIL.Image.Image` |
+| `ctx.device.tap(x, y)` | 单击或触摸，坐标为整数像素 |
+| `ctx.device.swipe(x1, y1, x2, y2, duration_ms=400)` | 鼠标拖动或安卓滑动 |
+| `ctx.device.key("back")` | Windows 映射到 Esc，安卓映射到返回键。另支持 `enter`、`space` 和 `up/down/left/right` |
+| `ctx.wait_for("目标画面", match, timeout=15, interval=0.5)` | 将每帧传给 `match(image)` 判断，返回首次匹配的图像 |
+| `ctx.sleep(seconds)` | 在剩余时间内等待 |
+| `ctx.log(message)` / `ctx.save(image, "step")` | 追加日志 / 写入本轮的 `step.png` |
+
+## 停止与排查
+
+在运行终端按 **Ctrl+C** 停止。已发送的设备指令可能继续完成。任务默认预算 300 秒，`check` 为 45 秒。控制器操作、ADB 子进程和等待都会检查剩余时间。自定义任务里的阻塞调用需要自行设置超时，运行器无法强制打断任意 Python 代码。
+
+运行记录保存在 `game_tasks/run/<日期时间-随机后缀>/` 下。`run.log` 是操作记录，`report.json` 包含目标、起止时间、耗时、尺寸、状态和原因。`targets.local.json` 和 `run/` 由本目录的 Git 忽略规则保护，默认不自动清理。锁文件可以保留，进程退出时系统会释放锁。
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 命令执行成功，任务运行报告标记为 `done` |
+| 1 | 本轮失败，见报告中的 `reason` |
+| 2 | 命令行、配置读取或目标发现错误 |
+| 124 | 超时 |
+| 130 | 用户中断 |
