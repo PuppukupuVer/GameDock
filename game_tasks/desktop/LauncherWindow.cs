@@ -27,6 +27,9 @@ internal sealed class LauncherWindow : Form
     bool exiting, busy;
     string selection;
     string importPath;
+    string updateState, updateTag, updatePath;
+    bool confirmingUpdate, restartRequested;
+    public string RestartDirectory { get; private set; }
 
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
@@ -170,9 +173,83 @@ internal sealed class LauncherWindow : Form
             string op = (string)message["op"];
             if (op=="ready") ready.TrySetResult(true);
             else if (op=="error") Fail((string)message["text"]);
+            else if (op=="dock-update") ReceiveUpdate(message, line);
             else if ((op=="result" || op=="profiles-result") && view.CoreWebView2!=null) view.CoreWebView2.PostWebMessageAsJson(line);
         }
         catch (Exception ex) { Program.Log(ex.Message); }
+    }
+
+    void ReceiveUpdate(Dictionary<string,object> message, string line)
+    {
+        string state = (string)message["state"];
+        string tag = message.ContainsKey("tag") ? message["tag"] as string : null;
+        string path = message.ContainsKey("path") ? message["path"] as string : null;
+        if (state == "restarting")
+        {
+            // 仅接收 worker 在持锁确认空闲并停止接收任务后返回的同一份准备结果。
+            if (!restartRequested || updateState != "ready" || tag != updateTag || path != updatePath)
+            {
+                Fail("更新确认与已准备的版本不一致，已取消切换。");
+                return;
+            }
+            RestartDirectory = path;
+            try { view.CoreWebView2.PostWebMessageAsJson(line); }
+            finally { Close(); }
+            return;
+        }
+        restartRequested = false;
+        updateState = state;
+        updateTag = tag;
+        updatePath = path;
+        view.CoreWebView2.PostWebMessageAsJson(line);
+    }
+
+    void UpdateReply(string state, string text)
+    {
+        view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {
+            op="dock-update", state=state, text=text, tag=updateTag, path=updatePath
+        }));
+    }
+
+    void RequestUpdate(string action)
+    {
+        if (exiting || confirmingUpdate || restartRequested) return;
+        try
+        {
+            if (action == "prepare" || action == "restart")
+            {
+                bool restart = action == "restart";
+                string expected = restart ? "ready" : "available";
+                string tag = updateTag, path = updatePath;
+                if (updateState != expected || String.IsNullOrWhiteSpace(tag))
+                    throw new InvalidOperationException("更新状态已变化，请重新检查。");
+                if (restart) Program.CheckedUpdateHost(path);
+                string question = restart
+                    ? "关闭当前窗口并启动 GameDock " + tag + "？\n\n" + path
+                    : "下载 GameDock " + tag + " 并在当前目录旁准备新版？";
+                confirmingUpdate = true;
+                DialogResult answer = MessageBox.Show(this, question +
+                    "\n\n旧目录将保留，现有快捷方式仍指向旧版。两个版本共用本机数据，请先备份并核实发布来源。",
+                    "GameDock 更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                if (exiting) return;
+                if (updateState != expected || tag != updateTag || path != updatePath)
+                    throw new InvalidOperationException("更新状态已变化，请重新检查。");
+                if (answer != DialogResult.Yes)
+                {
+                    UpdateReply(expected, restart ? "已取消重启，新目录已保留。" : "已取消下载。");
+                    return;
+                }
+                restartRequested = restart;
+            }
+            else if (action != "status" && action != "check") return;
+            input.WriteLine(json.Serialize(new { op="dock-update", action=action }));
+        }
+        catch (Exception ex)
+        {
+            restartRequested = false;
+            if (!exiting) UpdateReply("error", ex.Message);
+        }
+        finally { confirmingUpdate = false; }
     }
 
     void OnPageMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -182,7 +259,17 @@ internal sealed class LauncherWindow : Form
         {
             var msg = json.Deserialize<Dictionary<string,object>>(e.TryGetWebMessageAsString());
             string op = (string)msg["op"];
-            if (op == "busy")
+            if (op == "close")
+            {
+                Close();
+            }
+            else if (op == "dock-update")
+            {
+                // 只转发动作，版本和目录只能来自 worker。离开 WebView2 回调再弹出模态框。
+                string action = msg["action"] as string;
+                BeginInvoke(new Action(() => RequestUpdate(action)));
+            }
+            else if (op == "busy")
             {
                 busy = (bool)msg["value"];
                 Text = busy ? Caption+"   ·   任务运行中" : Caption;
@@ -249,7 +336,7 @@ internal sealed class LauncherWindow : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (busy && e.CloseReason == CloseReason.UserClosing)
+        if (RestartDirectory == null && busy && e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel=true;
             WindowState=FormWindowState.Minimized;
@@ -263,13 +350,32 @@ internal sealed class LauncherWindow : Form
         }
         catch (Exception ex) { Program.Log(ex.Message); }
         activator.Dispose();
-        if (input!=null) input.Dispose();
-        if (worker!=null)
+        try
         {
-            if (!worker.HasExited) worker.WaitForExit(850);
-            worker.Dispose();
+            if (input != null) input.Dispose();
+            if (worker != null)
+            {
+                if (RestartDirectory == null) worker.WaitForExit(850);
+                else if (!worker.WaitForExit(10000))
+                    throw new TimeoutException("等待旧服务退出超时。");
+                else if (worker.ExitCode != 0)
+                    throw new InvalidOperationException("旧服务异常退出。");
+            }
         }
-        view.Dispose();
+        catch (Exception ex)
+        {
+            Program.Log(ex.ToString());
+            if (RestartDirectory != null)
+            {
+                RestartDirectory = null;
+                e.Cancel = true;
+                exiting = false;
+                Fail("更新重启未完成：" + ex.Message + "\n原目录已保留。请关闭窗口，确认旧服务退出后再重新打开 GameDock。");
+            }
+        }
+        finally { if (e.Cancel && input != null) input.Dispose(); }
+        if (!e.Cancel && worker != null) worker.Dispose();
+        if (!e.Cancel) view.Dispose();
         base.OnFormClosing(e);
     }
 }

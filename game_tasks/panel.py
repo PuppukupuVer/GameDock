@@ -840,7 +840,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_data(400, {"error": str(exc)})
         self.send_data(200, result)
         if data["action"] == "shutdown":
-            self.server.shutdown()
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
 
 
 def serve(panel, port):

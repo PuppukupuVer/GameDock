@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -14,7 +15,8 @@ from input_policy import target_with_input
 from runtime import AssistantTask, Context, Task, execute
 from tasks import TASKS
 
-LOCAL = Path(__file__).resolve().with_name("targets.local.json")
+LOCAL = Path(os.environ["GAMEDOCK_DATA_DIR"]).expanduser() / "targets.local.json" if os.environ.get(
+    "GAMEDOCK_DATA_DIR") else Path(__file__).resolve().with_name("targets.local.json")
 
 
 def load_target(path: Path, name: str) -> dict:

@@ -11,10 +11,10 @@
 - `schema` 必须是整数 `1`，不接受字符串或布尔值。
 - `profiles` 必须是数组，最多 64 个 profile。
 - `profiles.json` 最大 512 KiB，UTF-8（可带 BOM）。未知字段会被拒绝。
-- 数据目录是 GameDock 的 `run`：默认 `%LOCALAPPDATA%\GameDock\data\game_tasks\run`。CLI 支持 `--root <run>`；未给 `--root` 时先看 `GAMEDOCK_RUN_DIR`，再在 `%LOCALAPPDATA%\GameDock\data\game_tasks` 存在时用其 `run`，否则用 CLI 自身旁边的 `run`。
+- 数据目录是 GameDock 的 `run`：打包版默认 `%LOCALAPPDATA%\GameDock\data\game_tasks\run`。直接调用 CLI 时顶层 `--root <run>` 必须位于子命令之前，例如 `python profile_cli.py --root "<run>" list`；`list --root "<run>"` 无效。未给 `--root` 时先看 `GAMEDOCK_RUN_DIR`，再在 `%LOCALAPPDATA%\GameDock\data\game_tasks` 存在时用其 `run`，否则用 CLI 自身旁边的 `run`。PowerShell helper 的 `-Root` 会自动把 `--root` 放到子命令之前。
 - `install` 按 profile id 合并进现有清单，新 ID 追加，同 ID 默认报错；只有 `--replace` 才替换同 ID。写入使用 `profiles.tmp` 原子替换。
 - CLI 不会自动生成 `.bak`。需要保留原清单时，由使用者在安装前把现有 `profiles.json` 复制到安全位置。
-- `profile_cli.py export <profile_id> <outfile>` 导出单个 profile 对象（不是 `{"schema":1,"profiles":[...]}` 包装）；不能直接把该文件当作整包清单 `install`。需要整包备份/迁移时，由使用者复制 `profiles.json` 或把它包装为 `profiles` 数组。程序库界面提供「导入 profiles」入口，不提供整包清单的导出或编辑入口；导入同样只写 `<run>\profiles.json`，不修改 `library.json`。
+- `profile_cli.py export <profile_id> <outfile>` 导出单个 profile 对象（不是 `{"schema":1,"profiles":[...]}` 包装）；不能直接把该文件当作整包清单 `install`。已有输出文件须加 `--force` 才能覆盖。需要整包备份/迁移时，由使用者复制 `profiles.json` 或把对象包装成 `{"schema":1,"profiles":[<profile 对象>]}`，不能只写 `profiles` 数组。程序库界面提供「导入 profiles」入口，不提供整包清单的导出或编辑入口；导入同样只写 `<run>\profiles.json`，不修改 `library.json`。
 
 ## Profile
 
@@ -63,6 +63,12 @@ Profile 的启动选项由 `game.launcher` 和每个脚本生成：
 `update` 对象：`exe` 必填（本机绝对 `.exe`），`args` 默认 `[]`，`working_dir` 默认更新 exe 所在目录，`timeout` 默认 `600`（1–86400 秒），`success_codes` 默认 `[0]`（最多 32 个整数，非空）。更新程序输出写入报告目录的 `update-output.log`，以退出码判定成功，不接受复杂规则。`update` 是独立入口，不会在运行主脚本前自动执行；`run_script` 预检同时检查更新 exe 与显式配置的 `update.working_dir` 存在，缺失时失败。
 
 任务运行把脚本 stdout 与 stderr 合并写入报告目录的 `script-output.log`。`output` 规则只读取该日志末尾最近 1 MiB 的 UTF-8（解码失败用替换字符）；不是直接读取控制台颜色或终端状态。
+
+## 隔离执行与框架更新的区别
+
+`profile_cli.py --root "<隔离run>" run <task_id>`、`preflight <task_id>`、`update <task_id>` 分别运行主脚本、只读预检和外部脚本的独立更新入口。它们只执行任务引擎，不做界面任务结束后的自动清理；取消须在桌面/网页任务卡片点「停止」。默认数据目录须经使用者确认后加 `--allow-default-root`，隔离验证优先显式指定 `--root`。
+
+`scripts[].update` 是外部脚本自己的更新入口。GameDock 框架更新使用 `update.py check/prepare` 和桌面「重启切换」，两者不能混用。
 
 ## 规则
 

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
@@ -13,6 +15,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import profiles as profile_store
+import runtime
 
 
 def _default_root():
@@ -232,6 +235,37 @@ def _cmd_doctor(args):
     return 0
 
 
+def _cmd_execute(args):
+    if not args.root_explicit and not args.allow_default_root:
+        raise ValueError("执行命令默认只用于隔离实测：请显式指定 --root；确需使用默认目录时加 --allow-default-root")
+    current = profile_store.load(args.root)
+    found = None
+    for profile in current.values():
+        for script in profile.scripts:
+            if profile_store.task_id(profile, script) == args.task_id:
+                found = profile, script
+                break
+    if found is None:
+        raise ValueError(f"找不到 profile 任务：{args.task_id}")
+    profile, script = found
+    if args.command == "update" and script.update is None:
+        raise ValueError("该脚本没有独立更新入口")
+    task = profile_store.tasks({profile.id: profile})[args.task_id]
+    logs = io.StringIO()
+    with contextlib.redirect_stdout(logs):
+        result = runtime.execute(
+            args.task_id, task, {}, preflight=args.command == "preflight",
+            update_only=args.command == "update", root=args.root,
+        )
+    folder = logs.getvalue().split("报告目录 ", 1)[-1].splitlines()[0].strip()
+    report = Path(folder) / "report.json"
+    if not report.is_file():
+        raise ValueError("任务未生成报告")
+    _print_result(args, {"ok": result == 0, "report": str(report)},
+                  logs.getvalue() + f"报告：{report}\n退出码：{result}")
+    return result
+
+
 def _build_parser():
     parser = argparse.ArgumentParser(description="GameDock 自选游戏/脚本清单工具")
     parser.add_argument("--root", type=Path, default=None, help="run 数据目录")
@@ -274,6 +308,14 @@ def _build_parser():
     doctor = sub.add_parser("doctor", help="校验当前清单和路径")
     add_json_option(doctor)
     doctor.set_defaults(handler=_cmd_doctor)
+
+    for name in ("run", "preflight", "update"):
+        execute = sub.add_parser(name, help="执行已安装 profile 任务；建议使用隔离 --root")
+        execute.add_argument("task_id")
+        execute.add_argument("--allow-default-root", action="store_true",
+                             help="确认允许读写默认数据目录")
+        add_json_option(execute)
+        execute.set_defaults(handler=_cmd_execute)
     return parser
 
 
@@ -286,6 +328,7 @@ def main(argv=None):
                 pass
     parser = _build_parser()
     args = parser.parse_args(argv)
+    args.root_explicit = args.root is not None
     if args.root is None:
         env_root = os.environ.get("GAMEDOCK_RUN_DIR")
         args.root = Path(env_root) if env_root else _default_root()

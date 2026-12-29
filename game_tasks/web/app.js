@@ -30,6 +30,42 @@ function nativeSend(message) {
   if (desktopMode) window.chrome.webview.postMessage(JSON.stringify(message));
 }
 
+const dockUpdateSteps = {
+  idle:       {label: '检查更新', action: 'check', hint: '手动检查 GameDock 正式版'},
+  checking:   {label: '检查中…'},
+  current:    {label: '重新检查', action: 'check', hint: '框架文件与发布版一致'},
+  available:  {label: '一键更新', action: 'prepare', hint: '有可用的框架更新'},
+  preparing:  {label: '准备中…'},
+  ready:      {label: '重启切换', action: 'restart', hint: '新版已就绪，请先备份共用数据'},
+  restarting: {label: '切换中…'},
+  error:      {label: '重新检查', action: 'check', hint: '更新失败，请重试'},
+};
+let dockUpdateAction = null;
+
+function syncDockUpdateButton() {
+  const button = $('#dock-update button');
+  const busy = !!state.active || state.queue != null;
+  button.disabled = !dockUpdateAction || !online || busy || closing;
+  button.title = busy ? '请等待当前任务结束' : '';
+}
+
+function renderDockUpdate(message) {
+  const box = $('#dock-update');
+  const step = Object.hasOwn(dockUpdateSteps, message.state) && dockUpdateSteps[message.state];
+  box.hidden = !desktopMode || !step;
+  dockUpdateAction = step?.action;
+  syncDockUpdateButton();
+  if (box.hidden) return;
+  box.dataset.state = message.state;
+  const text = message.text || step.hint || '';
+  $('#dock-update-tag').textContent = message.tag && !text.includes(message.tag) ? message.tag : '';
+  $('#dock-update-text').textContent = text;
+  $('#dock-update-path').textContent = message.path || '';
+  const button = $('#dock-update button');
+  button.textContent = step.label;
+  button.className = ['available', 'ready'].includes(message.state) ? 'primary' : 'quiet';
+}
+
 function notify(text) {
   clearTimeout(timer);
   const toast = $('#toast');
@@ -143,6 +179,7 @@ function phase(job) {
 }
 
 function renderStatus() {
+  if (desktopMode) syncDockUpdateButton();
   $('#service').className = 'service ' + (online ? 'online' : 'offline');
   $('#service span').textContent = online ? '服务在线' : '连接中断';
   const active = state.active;
@@ -325,6 +362,7 @@ async function poll() {
   } catch (err) {
     if (version !== pollVersion || closing) return;
     online = false;
+    if (desktopMode) syncDockUpdateButton();
     $('#service').className = 'service offline';
     $('#service span').textContent = '连接中断';
     $('#problem').hidden = false;
@@ -541,6 +579,12 @@ async function act(button) {
   const id = button.dataset.id || '';
   const name = button.dataset.name || '';
   switch (action) {
+    case 'dock-update':
+      if (!desktopMode || !dockUpdateAction || button.disabled) break;
+      nativeSend({op: 'dock-update', action: dockUpdateAction});
+      dockUpdateAction = null;
+      syncDockUpdateButton();
+      break;
     case 'add-game':
       if (desktopMode) nativeSend({op: 'pick'});
       else notify('请使用桌面版添加本机 EXE');
@@ -656,13 +700,18 @@ async function act(button) {
         <p class="tiny">桌面版可添加本机程序与导入清单；浏览器版可导入 profiles.json。</p>`);
       break;
     case 'shutdown':
-      confirmDialog('关闭本地服务', '关闭后页面将断开连接。下次启动即可重新打开。', '关闭服务', async () => {
+      confirmDialog(desktopMode ? '关闭 GameDock' : '关闭本地服务',
+        desktopMode ? '将关闭窗口和本地服务。下次启动 GameDock 即可重新打开。' : '关闭后页面将断开连接。下次启动即可重新打开。',
+        desktopMode ? '关闭 GameDock' : '关闭服务', async () => {
         await api('shutdown');
         closing = true;
         ++pollVersion;
         online = false;
         $('#problem').hidden = false;
-        $('#problem').textContent = '本地服务已关闭，重新启动后刷新页面即可连接。';
+        $('#problem').textContent = desktopMode
+          ? 'GameDock 正在关闭。'
+          : '本地服务已关闭，重新启动后刷新页面即可连接。';
+        if (desktopMode) nativeSend({op: 'close'});
         renderStatus();
       }, true);
       break;
@@ -677,7 +726,9 @@ async function act(button) {
 function handleDesktopMessage(event) {
   const message = event.data;
   if (!message || typeof message !== 'object') return;
-  if (message.op === 'picked') {
+  if (message.op === 'dock-update') {
+    renderDockUpdate(message);
+  } else if (message.op === 'picked') {
     dialog('添加本机程序', `<p class="tiny">${esc(message.path)}</p>
       <label>显示名称<input id="custom-name" maxlength="36" required value="${esc(String(message.title || '').slice(0, 36))}"></label>
       <p class="tiny">添加时不会运行该程序。</p>`, {
@@ -740,6 +791,7 @@ modal.addEventListener('close', () => {
 
 if (desktopMode) {
   window.chrome.webview.addEventListener('message', handleDesktopMessage);
+  nativeSend({op: 'dock-update', action: 'status'});
   $('#add-game').hidden = false;
 }
 

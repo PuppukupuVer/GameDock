@@ -1,6 +1,8 @@
 """使用临时目录和模拟画面，覆盖注册、入口、互斥和报告。"""
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -32,6 +34,21 @@ class Runtime(unittest.TestCase):
             cm = redirect(io.StringIO())
             cm.__enter__()
             self.addCleanup(cm.__exit__, None, None, None)
+
+    def test_source_paths_honor_environment(self):
+        command = (
+            "import os; from pathlib import Path; import main, runtime; "
+            "assert main.LOCAL == Path(os.environ['GAMEDOCK_DATA_DIR']) / 'targets.local.json'; "
+            "assert runtime.RUN == Path(os.environ['GAMEDOCK_RUN_DIR'])"
+        )
+        environment = os.environ.copy()
+        environment.update(GAMEDOCK_DATA_DIR=str(self.root / "data"),
+                           GAMEDOCK_RUN_DIR=str(self.root / "custom-run"))
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", command], env=environment,
+            cwd=main.LOCAL.parent, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def report(self):
         [report] = self.root.glob("*/report.json")

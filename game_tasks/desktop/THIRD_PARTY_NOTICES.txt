@@ -37,7 +37,7 @@ GameDock 在 Windows 键盘消息格式等方面参考了 ok-script：
    项目：https://github.com/ok-oldking/ok-script
    网站：https://ok-script.com/
    许可证：Apache License 2.0，并附加 Commons Clause License Condition v1.0 与 additional terms
-   完整许可证原文：源码仓库 LICENSES/ok-script-LICENSE.txt
+   完整许可证原文：app/LICENSES/ok-script-LICENSE.txt（源码仓库 LICENSES/ok-script-LICENSE.txt）
 
 ok-script 的 Commons Clause 限制不得销售（Sell）该软件，其附加条款还要求在使用、引用或
 衍生项目中合理显著地标注 ok-script 并链接到其网站或 GitHub 仓库。ok-script 仍受其原许可证

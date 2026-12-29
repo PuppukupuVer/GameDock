@@ -1152,6 +1152,45 @@ class CliTests(unittest.TestCase):
         self.assertEqual(env_list.returncode, 0, env_list.stderr)
         self.assertIn("没有自选配置", env_list.stdout)
 
+    def test_cli_execute_profile_in_isolated_root(self):
+        script = make_script(
+            PYTHON, args=["-c", "print('CLI_RULE_OK')"],
+            success=[{"type": "output", "contains": "CLI_RULE_OK"}],
+            update={"exe": str(PYTHON), "args": ["-c", "raise SystemExit(3)"],
+                    "success_codes": [3]},
+        )
+        source = self.root / "execute.json"
+        source.write_text(json.dumps(make_doc(launcher=str(self.launcher), scripts=[script])),
+                          encoding="utf-8")
+        self.assertEqual(self.cli("--root", str(self.run_root), "install", str(source)).returncode, 0)
+        listing = json.loads(self.cli("--root", str(self.run_root), "--json", "list").stdout)
+        task_id = listing["profiles"][0]["paths"][1]["task_id"]
+        denied = self.cli("preflight", task_id)
+        self.assertEqual(denied.returncode, 2)
+        self.assertIn("隔离实测", denied.stderr)
+        for command, expected in (("preflight", 0), ("run", 0), ("update", 0)):
+            with self.subTest(command=command):
+                result = self.cli("--root", str(self.run_root), "--json", command, task_id)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                payload = json.loads(result.stdout)
+                report = json.loads(Path(payload["report"]).read_text(encoding="utf-8"))
+                self.assertEqual(report["status"], "done")
+                self.assertEqual(report["preflight"], command == "preflight")
+                self.assertEqual(report["update_only"], command == "update")
+                if command == "run":
+                    self.assertTrue(report["evidence"]["rule_results"][0]["ok"])
+
+        failed_doc = make_doc(launcher=str(self.launcher), scripts=[make_script(
+            PYTHON, args=["-c", "raise SystemExit(7)"]
+        )])
+        source.write_text(json.dumps(failed_doc), encoding="utf-8")
+        self.cli("--root", str(self.run_root), "install", str(source), "--replace")
+        failed = self.cli("--root", str(self.run_root), "--json", "run", task_id)
+        self.assertEqual(failed.returncode, 1)
+        report = json.loads(Path(json.loads(failed.stdout)["report"]).read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["evidence"]["exit_code"], 7)
+
 
 class WorkerModeTests(unittest.TestCase):
     def test_source_and_packaged_lock_paths(self):

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -106,6 +107,17 @@ class WorkerRuntimeIsolationTests(unittest.TestCase):
         self.assertEqual(messages[0]["data"], str(self.data))
         self.assertTrue((self.data / "run").is_dir())
         self.assertFalse((self.app / "run").exists())
+
+    def test_split_runtime_without_data_env_uses_local_app_data(self):
+        from desktop import worker
+
+        entry = self.base / "app/game_tasks/desktop/worker.py"
+        environment = {"GAMEDOCK_DATA_DIR": "", "LOCALAPPDATA": str(self.base)}
+        with patch.dict(os.environ, environment, clear=False), \
+                patch.object(worker, "__file__", str(entry)):
+            self.assertEqual(
+                worker.data_path(), self.base / "GameDock/data/game_tasks"
+            )
 
 
 if __name__ == "__main__":

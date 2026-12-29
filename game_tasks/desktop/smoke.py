@@ -5,16 +5,18 @@ profile 机制；不启动任何真实游戏、设备、UAC 或输入。
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 from urllib.request import ProxyHandler, Request, build_opener
 import zipfile
 
 BUILD = Path(__file__).resolve().parent / ".build"
-BUNDLE = BUILD / "check" / "runtime" / (BUILD / "files").read_text(encoding="ascii")[:20]
 DIST = BUILD.parent / "dist"
 SCRIPT = """
 import json
@@ -63,6 +65,7 @@ SKILL_FILES = (
     "gamedock-setup/references/schema.md",
     "gamedock-setup/references/verification.md",
     "gamedock-setup/references/examples.md",
+    "gamedock-setup/references/onboarding.md",
     "gamedock-setup/scripts/inspect_profiles.py",
     "gamedock-setup/scripts/run_profile_cli.ps1",
 )
@@ -94,10 +97,10 @@ def packaged_text_files(root):
             yield path
 
 
-def exercise(root):
+def exercise(root, runtime):
     worker = subprocess.Popen(
-        [str(BUNDLE / "python.exe"), "-B", "-u", "-c", SCRIPT, str(root)],
-        cwd=BUNDLE, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        [str(runtime / "python.exe"), "-B", "-u", "-c", SCRIPT, str(root)],
+        cwd=runtime, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     try:
@@ -157,7 +160,7 @@ def exercise(root):
 
         profile_launcher = root / "临时配置启动器.exe"
         profile_launcher.touch()
-        profile_script = BUNDLE / "python.exe"
+        profile_script = runtime / "python.exe"
         document = {
             "schema": 1,
             "profiles": [{
@@ -201,15 +204,20 @@ def exercise(root):
         assert not api("state")["records"], "不应产生真实运行记录"
         exchange(dict(op="forget", key=item["id"]))
         assert program.exists()
+        api("shutdown")
+        assert worker.wait(8) == 0, "关闭本地服务后 worker 应自行退出"
+        worker.stdin.close()
+        worker.stdout.close()
+        return
     finally:
         worker.stdin.close()
         worker.stdout.close()
         assert worker.wait(8) == 0, "服务未能随宿主退出"
 
 
-if __name__ == "__main__":
+def check_package(bundle, runtime, dist):
     # 包内模块按白名单逐一核对：任何额外模块都意味着把专用功能又带回来了。
-    app_root = BUNDLE / "app/game_tasks"
+    app_root = bundle / "app/game_tasks"
     packaged_modules = {
         p.relative_to(app_root).as_posix()
         for p in app_root.rglob("*.py")
@@ -226,7 +234,7 @@ if __name__ == "__main__":
     }
     assert packaged_web == WEB_FILES, sorted(packaged_web ^ WEB_FILES)
     packaged_site = {
-        p.name for p in (BUNDLE / "Lib/site-packages").iterdir()
+        p.name for p in (runtime / "Lib/site-packages").iterdir()
     }
     assert packaged_site == set(SITE_PACKAGES), sorted(
         packaged_site ^ set(SITE_PACKAGES)
@@ -235,13 +243,13 @@ if __name__ == "__main__":
     assert sorted(p.name for p in (app_root / "desktop").iterdir() if p.is_file()) == [
         "worker.py"
     ]
-    assert not (BUNDLE / "app/game_tasks/desktop/workspace.txt").exists()
+    assert not (app_root / "desktop/workspace.txt").exists()
     # app 根只应包含许可证与通用包目录，不能再有顶层脚本或旧助手目录。
-    app_top = {p.name for p in (BUNDLE / "app").iterdir() if not p.name.startswith("__")}
+    app_top = {p.name for p in (bundle / "app").iterdir() if not p.name.startswith("__")}
     assert app_top == {
         "LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSES", "game_tasks"
     }, sorted(app_top)
-    packaged_license = BUNDLE / "app/LICENSES/ok-script-LICENSE.txt"
+    packaged_license = bundle / "app/LICENSES/ok-script-LICENSE.txt"
     assert packaged_license.is_file(), packaged_license
     source_license = BUILD.parent.parent.parent / "LICENSES" / "ok-script-LICENSE.txt"
     assert packaged_license.read_bytes() == source_license.read_bytes(), packaged_license
@@ -249,20 +257,16 @@ if __name__ == "__main__":
         {"controllers", "desktop", "skills", "tasks", "web"} | APP_MODULES
     )
     markers = author_markers()
-    for path in packaged_text_files(BUNDLE / "app"):
+    for path in packaged_text_files(bundle / "app"):
         text = path.read_bytes().decode("utf-8", "replace")
         for marker in markers:
             assert marker not in text, f"包内含作者路径或用户名 {marker!r}：{path}"
-    skill_root = BUNDLE / "app/game_tasks/skills"
+    skill_root = app_root / "skills"
     packaged_skills = [
         p.relative_to(skill_root).as_posix()
         for p in skill_root.rglob("*") if p.is_file()
     ]
     assert sorted(packaged_skills) == sorted(SKILL_FILES), packaged_skills
-    for relative in packaged_skills:
-        source = BUILD.parent.parent / "skills" / relative
-        assert source.is_file(), relative
-        assert (skill_root / relative).read_bytes() == source.read_bytes(), relative
     assert not any(
         "__pycache__" in p.split("/") or p.lower().endswith(
             (".pyc", ".pyo", ".tmp", ".log", ".png", ".jpg", ".jpeg"))
@@ -271,9 +275,9 @@ if __name__ == "__main__":
     for forbidden in PRIVATE_DATA_NAMES:
         assert not any(
             path.name.lower() == forbidden
-            for path in BUNDLE.rglob("*") if path.is_file()
+            for path in bundle.rglob("*") if path.is_file()
         ), forbidden
-    skill_zip = DIST / "GameDock-Skill.zip"
+    skill_zip = dist / "GameDock-Skill.zip"
     assert skill_zip.is_file(), skill_zip
     with zipfile.ZipFile(skill_zip) as archive:
         assert archive.testzip() is None
@@ -288,44 +292,152 @@ if __name__ == "__main__":
             assert "__pycache__" not in name.split("/") and not name.lower().endswith(
                 (".pyc", ".pyo", ".tmp", ".log", ".png", ".jpg", ".jpeg")), name
         for name in zip_names:
-            relative = Path(name)
-            assert (skill_root / relative).is_file(), name
-            assert archive.read(name) == (skill_root / relative).read_bytes(), name
+            # --skill-only 可以先于 app 独立更新，独立压缩包应与当前源码一致。
+            assert archive.read(name) == (BUILD.parent.parent / "skills" / name).read_bytes(), name
         assert all(
             info.date_time == (2026, 1, 1, 0, 0, 0) for info in archive.infolist()
         )
     subprocess.run(
-        [str(BUNDLE / "python.exe"), "-B",
-         str(BUNDLE / "app/game_tasks/profile_cli.py"), "--help"],
-        cwd=BUNDLE, timeout=15, check=True,
+        [str(runtime / "python.exe"), "-B", str(app_root / "profile_cli.py"), "--help"],
+        cwd=bundle, timeout=15, check=True,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
-    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+    with tempfile.TemporaryDirectory(dir=bundle.parent) as tmp:
         temp_root = Path(tmp)
         manifest = temp_root / "profiles.json"
         manifest.write_text(
             json.dumps({"schema": 1, "profiles": []}), encoding="utf-8"
         )
         subprocess.run(
-            [str(BUNDLE / "python.exe"), "-B",
-             str(BUNDLE / "app/game_tasks/profile_cli.py"),
+            [str(runtime / "python.exe"), "-B", str(app_root / "profile_cli.py"),
              "--root", str(temp_root), "validate", str(manifest)],
-            cwd=BUNDLE, timeout=15, check=True,
+            cwd=bundle, timeout=15, check=True,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-    app_js = (BUNDLE / "app/game_tasks/web/app.js").read_text(encoding="utf-8")
-    style_css = (BUNDLE / "app/game_tasks/web/style.css").read_text(encoding="utf-8")
-    assert "data-action=\"add-profile\"" in (
-        BUNDLE / "app/game_tasks/web/index.html"
-    ).read_text(encoding="utf-8")
+    app_js = (app_root / "web/app.js").read_text(encoding="utf-8")
+    style_css = (app_root / "web/style.css").read_text(encoding="utf-8")
+    index_html = (app_root / "web/index.html").read_text(encoding="utf-8")
+    assert 'data-action="add-profile"' in index_html
+    assert 'id="dock-update" hidden' in index_html
+    assert 'data-action="dock-update"' in index_html
+    assert "#dock-update" in style_css
+    assert "nativeSend({op: 'dock-update', action: 'status'})" in app_js
+    assert "nativeSend({op: 'dock-update', action: dockUpdateAction})" in app_js
+    assert "message.op === 'dock-update'" in app_js
+    for action in ("check", "prepare", "restart"):
+        assert f"action: '{action}'" in app_js
+    assert "api('dock-update'" not in app_js
     assert "api('import_profiles'" in app_js
     assert "api('kill'" in app_js
     assert "api('mark'" in app_js
     assert ".task-panel" in style_css
-    desktop = (BUILD.parent / "dist" / "GameDock.exe").read_bytes()
-    assert (b"requireAdministrator" in desktop
-            or "requireAdministrator".encode("utf-16le") in desktop)
-    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
-        exercise(Path(tmp))
+    with tempfile.TemporaryDirectory(dir=bundle.parent) as tmp:
+        exercise(Path(tmp), runtime)
+
+
+def has_level(exe, level):
+    data = exe.read_bytes()
+    return any(level.encode(encoding) in data for encoding in ("utf-8", "utf-16le"))
+
+
+def check_split(root, *, portable=False):
+    expected = {
+        "GameDock.exe", "GameDock.manifest.json", "app", "runtime", "resources"
+    }
+    if portable:
+        expected.add("update.py")
+    assert {p.name for p in root.iterdir()} == expected
+    assert (root / "resources").is_dir() and not any((root / "resources").iterdir())
+    manifest = json.loads((root / "GameDock.manifest.json").read_text(encoding="utf-8"))
+    assert type(manifest["schema"]) is int and manifest["schema"] == 1
+    assert manifest["entrypoint"] == "app/game_tasks/desktop/worker.py"
+    files = {}
+    for layer in ("app", "runtime", "resources"):
+        assert manifest[layer] == layer
+        for path in (root / layer).rglob("*"):
+            if path.is_file():
+                name = path.relative_to(root).as_posix()
+                files[name] = hashlib.sha256(path.read_bytes()).hexdigest().upper()
+    assert files == manifest["files"], "分层清单和实际文件不匹配"
+    assert (root / "runtime/python314._pth").read_text(encoding="ascii").splitlines() == [
+        "python314.zip", ".", "Lib/site-packages", "../app/game_tasks", "../app",
+    ]
+    exe = root / "GameDock.exe"
+    if not has_level(exe, "asInvoker") or has_level(exe, "requireAdministrator"):
+        raise RuntimeError("分层宿主权限清单异常，跳过执行")
+    assert exe.stat().st_size < 1024 * 1024, "宿主不应包含运行时"
+    assert exe.read_bytes() == (DIST / "GameDock.exe").read_bytes()
+    if portable:
+        if (root / "update.py").read_bytes() != (BUILD.parent / "update.py").read_bytes():
+            raise RuntimeError("便携包的更新器与源码不一致，跳过执行")
+        help_result = subprocess.run(
+            [str(root / "runtime/python.exe"), "-B", "update.py", "--help"],
+            cwd=root, timeout=15, check=True, stdout=subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        assert b"--help" in help_result.stdout, "更新器未输出命令帮助"
+    subprocess.run(
+        [str(exe), "--self-test"], cwd=root, timeout=180, check=True,
+        env=dict(os.environ, GAMEDOCK_BUILD_CHECK="1"),
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    result = json.loads((root / "check/check.json").read_text(encoding="utf-8-sig"))
+    assert result["op"] == "check" and Path(result["data"]) == root / "check/data/game_tasks"
+
+
+def check_corruption(root):
+    # 仅修改即将丢弃的临时解压副本，检查损坏后宿主拒绝启动 worker。
+    target = "app/game_tasks/web/app.js"
+    (root / target).write_bytes(b"damaged")
+    result = subprocess.run(
+        [str(root / "GameDock.exe"), "--self-test"], cwd=root, timeout=30, capture_output=True,
+        env=dict(os.environ, GAMEDOCK_BUILD_CHECK="1"),
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    log = (root / "check/launcher.log").read_text(encoding="utf-8-sig")
+    assert result.returncode != 0 and target in log, (log, result.stderr)
+
+
+def extract(name, root, prefix=""):
+    with zipfile.ZipFile(DIST / name) as archive:
+        names = archive.namelist()
+        assert names and len(names) == len({n.casefold() for n in names}), name
+        for member in names:
+            assert member.startswith(prefix) and not member.startswith("/"), member
+            assert "\\" not in member and ":" not in member and ".." not in member.split("/")
+        archive.extractall(root)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--split", action="store_true", help="验证便携包和独立组件（默认）")
+    mode.add_argument("--embedded", action="store_true", help="验证兼容单文件包的自检解压目录")
+    args = parser.parse_args()
+    if args.embedded:
+        dist = DIST / "embedded"
+        assert has_level(dist / "GameDock.exe", "requireAdministrator")
+        bundle = BUILD / "check/runtime" / (BUILD / "files").read_text(encoding="ascii")[:20]
+        check_package(bundle, bundle, dist)
+    else:
+        # --app-only 不覆盖旧的便携包，各自按配套清单验证。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            extract("GameDock-portable.zip", root)
+            check_split(root, portable=True)
+            check_corruption(root)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("GameDock.exe", "GameDock.manifest.json"):
+                shutil.copyfile(DIST / name, root / name)
+            extract("GameDock-runtime-win-x64.zip", root, "runtime/")
+            extract("GameDock-app.zip", root, "app/")
+            extract("GameDock-resources.zip", root, "resources/")
+            check_split(root)
+            check_package(root, root / "runtime", DIST)
     print("包内空壳测试通过。通用 profiles、自选 EXE、手动打卡、"
           "静态路由与 CLI 均正常，未包含具体游戏或旧依赖。")
+
+
+if __name__ == "__main__":
+    main()

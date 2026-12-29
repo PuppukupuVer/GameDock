@@ -126,6 +126,27 @@ class PanelTests(unittest.TestCase):
         self.panel.dispatch(dict(action="stop", id=self.panel.active["id"]))
         self.assertEqual(self.wait_idle()["records"][0]["status"], "cancelled")
 
+    def test_shutdown_returns_response_and_stops_server(self):
+        server = serve(self.panel, 0)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            origin = "http://" + server.address
+            request = Request(
+                origin + "/api", data=b'{"action":"shutdown"}', method="POST",
+                headers={"Content-Type": "application/json", "Origin": origin,
+                         "X-GameDock": "1"},
+            )
+            with urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+            thread.join(3)
+            self.assertFalse(thread.is_alive(), "shutdown 不能在请求线程内等待自身")
+            self.assertTrue(self.panel.closing)
+        finally:
+            server.shutdown()
+            thread.join(3)
+            server.server_close()
+
     def test_library_program_can_be_marked_and_killed(self):
         binary = self.root / "Example.exe"
         binary.touch()

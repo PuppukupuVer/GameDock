@@ -7,18 +7,22 @@ This helper only locates files and forwards arguments. It does not modify files,
 start games or UI, or request elevation. Exit code is profile_cli.py's exit code.
 
 .PARAMETER RuntimeRoot
-Optional runtime directory. Defaults to GAMEDOCK_RUNTIME_ROOT or
-%LOCALAPPDATA%\GameDock\runtime. May contain one or more runtime folders.
+Optional installation directory (runtime\python.exe), extracted bundle
+(python.exe), or parent of multiple bundles. Defaults to GAMEDOCK_RUNTIME_ROOT
+or %LOCALAPPDATA%\GameDock\runtime.
 
 .PARAMETER AppRoot
-Optional GameDock app\game_tasks directory containing profile_cli.py. Use the
-runtime directory containing python.exe together with this directory.
+Optional GameDock app\game_tasks directory containing profile_cli.py.
+For this layout, only Python from the same bundle is used.
 
 .PARAMETER Root
 Optional GameDock run directory, forwarded as --root before the CLI arguments.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_profile_cli.ps1 -Root "C:\Temp\run" validate "C:\Temp\profiles.json"
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_profile_cli.ps1 -RuntimeRoot "C:\Apps\GameDock" --help
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_profile_cli.ps1 -AppRoot "C:\Temp\runtime\digest\app\game_tasks" --help
@@ -158,6 +162,17 @@ function Get-RuntimeKey {
     return $parent + '\' + $leaf
 }
 
+function Get-BundledPython {
+    param([string]$Directory)
+    foreach ($relativePath in @('runtime\python.exe', 'python.exe')) {
+        $python = Join-Path $Directory $relativePath
+        if (Test-Path -LiteralPath $python -PathType Leaf) {
+            return $python
+        }
+    }
+    return $null
+}
+
 function Get-LatestRuntime {
     param(
         [string]$Directory,
@@ -167,8 +182,8 @@ function Get-LatestRuntime {
     if ($RequireCli -and -not (Test-Path -LiteralPath $app -PathType Leaf)) {
         return $null
     }
-    $python = Join-Path $Directory 'python.exe'
-    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+    $python = Get-BundledPython -Directory $Directory
+    if ($null -eq $python) {
         return $null
     }
     $rootItem = Get-Item -LiteralPath $Directory
@@ -272,8 +287,15 @@ if (-not [string]::IsNullOrWhiteSpace($AppRoot)) {
         [Console]::Error.WriteLine("错误：-AppRoot 目录中找不到 profile_cli.py：$fullAppRoot")
         exit 1
     }
-    $python = Find-AncestorPython -Directory $fullAppRoot
-    if ([string]::IsNullOrWhiteSpace($python)) {
+    $appDirectory = Split-Path -Parent $fullAppRoot
+    $isBundleApp = (Split-Path -Leaf $fullAppRoot) -ieq 'game_tasks' -and
+        (Split-Path -Leaf $appDirectory) -ieq 'app'
+    if ($isBundleApp) {
+        $python = Get-BundledPython -Directory (Split-Path -Parent $appDirectory)
+    } else {
+        $python = Find-AncestorPython -Directory $fullAppRoot
+    }
+    if (-not $isBundleApp -and [string]::IsNullOrWhiteSpace($python)) {
         $runtime = Select-RuntimeDirectory -Directory $requestedRoot -RequireCli
         if ($null -eq $runtime) {
             $runtime = Select-RuntimeDirectory -Directory $requestedRoot
@@ -283,7 +305,7 @@ if (-not [string]::IsNullOrWhiteSpace($AppRoot)) {
         }
     }
     if ([string]::IsNullOrWhiteSpace($python)) {
-        [Console]::Error.WriteLine("错误：-AppRoot 中找到了 profile_cli.py，但找不到配套的包内 python.exe。请先启动一次 GameDock.exe 解包 runtime，或用 -RuntimeRoot 指定 runtime 目录。")
+        [Console]::Error.WriteLine("错误：-AppRoot 中找到了 profile_cli.py，但找不到配套的包内 runtime\python.exe 或 python.exe。请检查安装包是否完整。")
         exit 1
     }
     $selected = [pscustomobject]@{
@@ -295,7 +317,7 @@ if (-not [string]::IsNullOrWhiteSpace($AppRoot)) {
 }
 
 if ($null -eq $selected) {
-    [Console]::Error.WriteLine("错误：未在 $requestedRoot 找到同时包含 python.exe 和 app\game_tasks\profile_cli.py 的 GameDock runtime。请先启动一次 GameDock.exe，或用 -RuntimeRoot / -AppRoot 指定目录。")
+    [Console]::Error.WriteLine("错误：未在 $requestedRoot 找到同时包含 app\game_tasks\profile_cli.py 和 runtime\python.exe 或 python.exe 的 GameDock 包。请用 -RuntimeRoot 指定安装目录或单文件版的解包目录。")
     exit 1
 }
 

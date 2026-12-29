@@ -33,7 +33,7 @@ def find_powershell():
             break
     program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
     candidates.append(Path(program_files) / "PowerShell" / "7" / "pwsh.exe")
-    return [path for path in candidates if path.is_file()]
+    return list(dict.fromkeys(path for path in candidates if path.is_file()))
 
 
 class RunProfileCliTests(unittest.TestCase):
@@ -49,6 +49,19 @@ class RunProfileCliTests(unittest.TestCase):
         if not cls.shells:
             raise unittest.SkipTest("未找到 Windows PowerShell 或 PowerShell 7")
 
+    @staticmethod
+    def copy_python(directory):
+        for item in PYTHON_DIR.iterdir():
+            if item.is_file() and (
+                item.name.lower() == "python.exe"
+                or (item.suffix.lower() == ".dll" and item.name.lower().startswith(("python", "vcruntime")))
+            ):
+                destination = directory / item.name
+                try:
+                    os.link(item, destination)
+                except OSError:
+                    shutil.copy2(item, destination)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="gamedock-helper-test-")
         self.addCleanup(temporary.cleanup)
@@ -56,16 +69,7 @@ class RunProfileCliTests(unittest.TestCase):
         self.runtime = self.base / "runtime 含空格" / "digest"
         self.app = self.runtime / "app" / "game_tasks"
         self.app.mkdir(parents=True)
-        for item in PYTHON_DIR.iterdir():
-            if item.is_file() and (
-                item.name.lower() == "python.exe"
-                or (item.suffix.lower() == ".dll" and item.name.lower().startswith(("python", "vcruntime")))
-            ):
-                destination = self.runtime / item.name
-                try:
-                    os.link(item, destination)
-                except OSError:
-                    shutil.copy2(item, destination)
+        self.copy_python(self.runtime)
         shutil.copy2(ROOT / "game_tasks" / "profile_cli.py", self.app / "profile_cli.py")
         shutil.copy2(ROOT / "game_tasks" / "profiles.py", self.app / "profiles.py")
         (self.app / "catalog.py").write_text(
@@ -226,6 +230,42 @@ class RunProfileCliTests(unittest.TestCase):
                 )
                 self.assert_listed(app_result, run_dir)
             shutil.rmtree(run_dir)
+
+    def test_layered_package_uses_matching_interpreter(self):
+        package = self.base / "分层 安装目录"
+        app = package / "app" / "game_tasks"
+        app.mkdir(parents=True)
+        runtime = package / "runtime"
+        runtime.mkdir()
+        self.copy_python(runtime)
+        cli = app / "profile_cli.py"
+        cli.write_text(
+            "import json, sys\nprint(json.dumps([sys.executable, __file__]))\n",
+            encoding="utf-8",
+        )
+        for shell in self.shells:
+            for mode, root, arguments, use_env in (
+                ("runtime-root", package, [], False),
+                ("app-root", self.runtime, ["-AppRoot", app], False),
+                ("app-root-env", self.runtime, ["-AppRoot", app], True),
+            ):
+                with self.subTest(shell=str(shell), mode=mode):
+                    result = self.run_helper(shell, *arguments, runtime_root=root, use_env=use_env)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    python_path, cli_path = json.loads(result.stdout)
+                    self.assertEqual(Path(python_path), runtime / "python.exe")
+                    self.assertEqual(Path(cli_path), cli)
+
+    def test_incomplete_package_does_not_use_another_runtime(self):
+        app = self.base / "incomplete" / "app" / "game_tasks"
+        app.mkdir(parents=True)
+        (app / "profile_cli.py").write_text("print('unexpected')\n", encoding="utf-8")
+        for shell in self.shells:
+            with self.subTest(shell=str(shell)):
+                result = self.run_helper(shell, "-AppRoot", app, runtime_root=self.runtime)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("python.exe", result.stderr)
+                self.assertFalse(result.stdout.strip())
 
     def test_trailing_backslash_with_space_and_unicode(self):
         run_dir = self.base / "目录 含空格"

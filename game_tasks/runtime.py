@@ -21,7 +21,8 @@ from controllers import Controller, ControlError, Deadline, controller
 from controllers.base import TaskCancelled
 from input_policy import apply_input, validate_input
 
-RUN = Path(__file__).resolve().parent / "run"
+RUN = Path(os.environ["GAMEDOCK_RUN_DIR"]).expanduser() if os.environ.get(
+    "GAMEDOCK_RUN_DIR") else Path(__file__).resolve().parent / "run"
 
 
 @dataclass

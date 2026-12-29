@@ -28,6 +28,20 @@
   </div>
 </header>
 <main class="wrap">
+  <aside id="dock-update" hidden aria-label="GameDock 框架更新">
+    <strong>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+      </svg>
+      GameDock 框架
+    </strong>
+    <div id="dock-update-info" role="status" aria-atomic="true">
+      <bdi id="dock-update-tag"></bdi>
+      <span id="dock-update-text"></span>
+      <bdi id="dock-update-path"></bdi>
+    </div>
+    <button class="quiet" data-action="dock-update" aria-describedby="dock-update-info" disabled>检查更新</button>
+  </aside>
   <div id="problem" role="alert" hidden></div>
   <section id="library">
     <div class="page-head">

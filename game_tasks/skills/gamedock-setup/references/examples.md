@@ -165,7 +165,7 @@
 
 ## D. Python 离线自测清单
 
-用本机真实 `python.exe` 的绝对路径替换占位 `C:\Users\Example\AppData\Local\Programs\Python\Python312\python.exe`（或 `where.exe python` 的结果）。它是假脚本，不启动真实目标程序；`run_with_game=false`。每个脚本对应一个启动选项 `script-<id>`，可用 `--help`/临时测试确认规则。
+用本机真实 `python.exe` 的绝对路径替换示例路径。这里使用假脚本，`run_with_game=false`，每个脚本对应一个启动选项 `script-<id>`。仅在授权后用临时测试确认规则。
 
 ```json
 {
@@ -281,16 +281,17 @@
 
 ## 复制示例到临时文件再安装
 
-PowerShell 示例（`<run>` 替换为实际 run 目录，`<Skill目录>` 替换为本 Skill 目录；默认定位 `%LOCALAPPDATA%\GameDock\runtime` 下含 `profile_cli.py` 的 runtime，也可用 `-RuntimeRoot` 或 `-AppRoot` 指定）：
+分层版的 `<安装根目录>` 是 `GameDock.exe` 所在目录，单文件版改用已展开的 `<digest>` 目录。`<本机run目录>` 通常为 `%LOCALAPPDATA%\GameDock\data\game_tasks\run`。将占位符替换为实际路径。
 
 ```powershell
 $tmp = Join-Path $env:TEMP "gamedock-profile-example.json"
 # 先把上方某个示例的 JSON 保存到 $tmp，并把路径替换为本机真实值
 $helper = "<Skill目录>\scripts\run_profile_cli.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" validate $tmp --check-files
-powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" doctor
-powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" install $tmp --check-files
-powershell -NoProfile -ExecutionPolicy Bypass -File $helper -Root "<run>" list
+powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RuntimeRoot "<安装根目录>" -Root "<本机run目录>" validate $tmp --check-files
+powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RuntimeRoot "<安装根目录>" -Root "<本机run目录>" doctor
+# 在校验通过并确认安装范围后执行以下两行
+powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RuntimeRoot "<安装根目录>" -Root "<本机run目录>" install $tmp --check-files
+powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RuntimeRoot "<安装根目录>" -Root "<本机run目录>" list
 ```
 
-`-Root` 是本 helper 的 PowerShell 参数，会转发为 `profile_cli.py` 的 `--root`；其余 CLI 参数原样透传，`profile_cli.py` 仍接受 `--root` 与 `--root=<run>`。不要同时传 `-Root` 与 `--root`。只有使用者确认覆盖同 ID 时才在 `install` 后加 `--replace`。若包内没有 `profile_cli.py`，不要修改源码，也不要要求使用者另装 Python：把临时清单交给使用者从程序库「导入 profiles」导入（同 ID 冲突默认失败，确认覆盖时才勾选替换）。本目录没有单独的 `examples.json`，请把所选示例保存为临时文件；不要修改 GameDock 源码或 `library.json`。
+`-Root` 是本 helper 的 PowerShell 参数，会转发为 `profile_cli.py` 的 `--root`；其余 CLI 参数原样透传。不要同时传 `-Root` 与 `--root`。直接调用 `profile_cli.py` 时须把 `--root <run>` 或 `--root=<run>` 放在子命令前，例如 `python profile_cli.py --root "<run>" list`。只有使用者确认覆盖同 ID 时才在 `install` 后加 `--replace`。若包内没有 `profile_cli.py`，不要修改源码，也不要要求使用者另装 Python：把临时清单交给使用者从程序库「导入 profiles」导入（同 ID 冲突默认失败，确认覆盖时才勾选替换）。本目录没有单独的 `examples.json`，请把所选示例保存为临时文件；不要修改 GameDock 源码或 `library.json`。
