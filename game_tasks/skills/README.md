@@ -1,9 +1,12 @@
 # GameDock Skill 使用与分发说明
 
-`GameDock-Skill.zip` 是面向使用者的 Skill 包，由构建流程从 `game_tasks/skills/` 打包生成。ZIP 内保持以下目录结构，共 9 个文件：根 `README.md` 加 `gamedock-setup` 全部 8 个文件，不要只提供 `SKILL.md` 而漏掉 `references/`、`scripts/`、`agents/`：
+`GameDock-Skill.zip` 是面向使用者的 Skill 包，由构建流程从 `game_tasks/skills/` 打包生成。ZIP 内保持以下目录结构，共 12 个文件：根 `README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`LICENSES/ok-script-LICENSE.txt` 加 `gamedock-setup` 全部 8 个文件，不要只提供 `SKILL.md` 而漏掉 `references/`、`scripts/`、`agents/`：
 
 ```text
 README.md
+LICENSE
+THIRD_PARTY_NOTICES.md
+LICENSES/ok-script-LICENSE.txt
 gamedock-setup/
 ├── SKILL.md
 ├── agents/openai.yaml

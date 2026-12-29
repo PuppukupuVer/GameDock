@@ -69,6 +69,8 @@ SKILL_FILES = (
     "gamedock-setup/scripts/inspect_profiles.py",
     "gamedock-setup/scripts/run_profile_cli.ps1",
 )
+SKILL_LICENSE_FILES = {"LICENSE", "LICENSES/ok-script-LICENSE.txt", "THIRD_PARTY_NOTICES.md"}
+SKILL_ZIP_FILES = tuple(sorted((*SKILL_FILES, *SKILL_LICENSE_FILES)))
 
 
 def author_markers():
@@ -284,7 +286,7 @@ def check_package(bundle, runtime, dist):
         zip_names = archive.namelist()
         assert len(zip_names) == len(set(zip_names)), zip_names
         assert zip_names == sorted(zip_names), zip_names
-        assert zip_names == sorted(SKILL_FILES), zip_names
+        assert zip_names == list(SKILL_ZIP_FILES), zip_names
         for name in zip_names:
             assert "\\" not in name and ":" not in name and ".." not in name.split("/")
             assert not name.startswith("/"), name
@@ -293,7 +295,9 @@ def check_package(bundle, runtime, dist):
                 (".pyc", ".pyo", ".tmp", ".log", ".png", ".jpg", ".jpeg")), name
         for name in zip_names:
             # --skill-only 可以先于 app 独立更新，独立压缩包应与当前源码一致。
-            assert archive.read(name) == (BUILD.parent.parent / "skills" / name).read_bytes(), name
+            source = (BUILD.parent.parent.parent / name if name in SKILL_LICENSE_FILES
+                      else BUILD.parent.parent / "skills" / name)
+            assert archive.read(name) == source.read_bytes(), name
         assert all(
             info.date_time == (2026, 1, 1, 0, 0, 0) for info in archive.infolist()
         )

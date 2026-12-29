@@ -17,7 +17,7 @@ description: 为首次接入 GameDock 的本机程序与外部脚本查证运行
 
 只读确认以下信息，不启动目标程序、助手或正式 UI：
 
-1. 找到本机 `GameDock.exe`，核实绝对路径和可信来源，不启动它。`GameDock-Skill.zip` 包含根 `README.md` 和 `gamedock-setup/` 下的 8 个文件。独立更新 Skill 时整体替换 `gamedock-setup/`，无需重建宿主。
+1. 找到本机 `GameDock.exe`，核实绝对路径和可信来源，不启动它。`GameDock-Skill.zip` 包含根 `README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`LICENSES/ok-script-LICENSE.txt` 和 `gamedock-setup/` 下的 8 个文件。独立更新 Skill 时整体替换 `gamedock-setup/`，无需重建宿主。
 2. 分层版安装根目录应含 `runtime\python.exe` 和 `app\game_tasks\profile_cli.py`。兼容单文件版已展开的 `%LOCALAPPDATA%\GameDock\runtime\<digest>` 下应含 `python.exe` 和 `app\game_tasks\profile_cli.py`。核实来源及配套关系，文件时间和哈希本身不能认证来源。
 3. 确定数据目录。GameDock 优先使用 `%LOCALAPPDATA%\GameDock\data\game_tasks`，运行数据在 `%LOCALAPPDATA%\GameDock\data\game_tasks\run`。随包 CLI 默认读取 `GAMEDOCK_RUN_DIR`；未设置时，若 `%LOCALAPPDATA%\GameDock\data\game_tasks` 存在用其 `run`，否则用 CLI 自身旁边的 `run`。把最终 run 目录明确记录下来。
 4. 检查 `<run>\profiles.json`、`<run>\library.json`，以及已有 `<run>\<时间戳-随机>\report.json` 报告和日志。已有报告只能作为旧证据，不能代替本次实测。

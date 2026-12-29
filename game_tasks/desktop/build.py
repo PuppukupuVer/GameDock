@@ -46,6 +46,7 @@ APP_FILES = (
 )
 SKILLS = SOURCE / "skills"
 SKILL_ZIP = "GameDock-Skill.zip"
+SKILL_LICENSES = ("LICENSE", "LICENSES/ok-script-LICENSE.txt", "THIRD_PARTY_NOTICES.md")
 MANIFEST = "GameDock.manifest.json"
 PORTABLE = "GameDock-portable.zip"
 COMPONENTS = {
@@ -106,6 +107,12 @@ def create_skill_zip(skills_root=None, target=None):
     root = Path(skills_root) if skills_root is not None else SKILLS
     target_path = Path(target) if target is not None else DIST / SKILL_ZIP
     entries = _skill_publish_entries(root)
+    for name in SKILL_LICENSES:
+        path = SOURCE.parent / name
+        if not path.is_file():
+            raise FileNotFoundError(f"Skill 源目录缺少必要许可证文件：{name}")
+        entries.append((name, path))
+    entries.sort(key=lambda item: item[0])
     target_path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(
         prefix=".GameDock-Skill-", suffix=".tmp", dir=str(target_path.parent)

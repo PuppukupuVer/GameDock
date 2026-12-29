@@ -152,7 +152,7 @@ python -B game_tasks/desktop/smoke.py
 
 `game_tasks/skills/gamedock-setup/` 是面向 Agent 的配置 Skill，用于为本机程序与外部脚本发现路径、生成并校验 `profiles.json`，再通过随包 CLI 或 GameDock 程序库导入。Skill 源码包含 `SKILL.md`、`references/`、`scripts/` 与 `agents/`。
 
-构建脚本 `game_tasks/desktop/build.py` 会生成 `GameDock-Skill.zip`。ZIP 内含根 `README.md`（来自 `game_tasks/skills/README.md`）与 `gamedock-setup/` 下的 8 个文件，共 9 个文件：`SKILL.md`、`agents/openai.yaml`、`references/schema.md`、`references/verification.md`、`references/examples.md`、`references/onboarding.md`、`scripts/inspect_profiles.py`、`scripts/run_profile_cli.ps1`。
+构建脚本 `game_tasks/desktop/build.py` 会生成 `GameDock-Skill.zip`。ZIP 内含根 `README.md`（来自 `game_tasks/skills/README.md`）、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`LICENSES/ok-script-LICENSE.txt`，以及 `gamedock-setup/` 下的 8 个文件，共 12 个文件：`SKILL.md`、`agents/openai.yaml`、`references/schema.md`、`references/verification.md`、`references/examples.md`、`references/onboarding.md`、`scripts/inspect_profiles.py`、`scripts/run_profile_cli.ps1`。
 
 使用时可解压 `GameDock-Skill.zip`，将 `gamedock-setup/` 放入自己的 Agent Skills 目录（例如 `~/.codex/skills/gamedock-setup/`），或直接让 Agent 读取解压目录。随后让 Agent 按 Skill 先查证、再询问少量未知项，并为本机程序生成、校验和安装 `profiles.json`；若不使用 CLI，则由使用者通过 GameDock 程序库的「导入 profiles」导入。分层发布包的 CLI 位于 `<安装目录>\app\game_tasks\profile_cli.py`，兼容单文件包首次使用 CLI 前需先启动一次 `GameDock.exe` 以展开 runtime。
 
