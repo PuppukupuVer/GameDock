@@ -369,12 +369,32 @@ internal sealed class LauncherWindow : Form
             {
                 RestartDirectory = null;
                 e.Cancel = true;
-                exiting = false;
-                Fail("更新重启未完成：" + ex.Message + "\n原目录已保留。请关闭窗口，确认旧服务退出后再重新打开 GameDock。");
+                if (view.CoreWebView2 != null)
+                {
+                    try { view.CoreWebView2.Navigate("about:blank"); } catch (Exception) {}
+                }
+                status.Text = "更新重启未完成：" + ex.Message + "\n\n原目录已保留。请关闭窗口（右上角 X），GameDock 会结束后台旧服务，再重新打开。";
+                status.Visible = true;
+                status.BringToFront();
+            }
+            if (!e.Cancel && worker != null)
+            {
+                try { worker.Kill(); worker.WaitForExit(3000); } catch (Exception killEx) { Program.Log(killEx.ToString()); }
             }
         }
-        finally { if (e.Cancel && input != null) input.Dispose(); }
-        if (!e.Cancel && worker != null) worker.Dispose();
+        if (!e.Cancel && worker != null)
+        {
+            try
+            {
+                if (!worker.HasExited)
+                {
+                    worker.Kill();
+                    worker.WaitForExit(5000);
+                }
+            }
+            catch (Exception ex) { Program.Log(ex.ToString()); }
+            finally { worker.Dispose(); }
+        }
         if (!e.Cancel) view.Dispose();
         base.OnFormClosing(e);
     }
